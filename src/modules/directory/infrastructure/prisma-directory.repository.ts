@@ -31,6 +31,69 @@ import type {
 } from "../domain/directory";
 import type { DirectoryRepository } from "../domain/directory.repository";
 
+const PG_ACCENTED_CHARS = "áéíóúüñàèìòùâêîôûäëïöüç";
+const PG_PLAIN_CHARS = "aeiouunaeiouaeiouaeiouc";
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+function sqlNormalizeExpr(columnSql: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`translate(lower(coalesce(${columnSql}, '')), ${PG_ACCENTED_CHARS}, ${PG_PLAIN_CHARS})`;
+}
+
+async function findMatchingDirectoryUserIds(
+  condominiumId: string,
+  normalizedQuery: string,
+): Promise<string[]> {
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) {
+    return [];
+  }
+
+  const tokenConditions = tokens.map((token) => {
+    const pattern = `%${escapeLikePattern(token)}%`;
+    const userTextExpr = sqlNormalizeExpr(
+      Prisma.sql`concat_ws(' ', u."businessName", u."commercialName", u."firstName", u."lastName", u."lastNamePaterno", u."lastNameMaterno", u."email", u."personalEmail", u."businessEmail", u."phone", u."personalPhone", u."businessPhone")`,
+    );
+
+    return Prisma.sql`(
+      ${userTextExpr} LIKE ${pattern} ESCAPE '\\'
+      OR EXISTS (
+        SELECT 1
+        FROM "UserRole" ur
+        JOIN "Role" r ON r."id" = ur."roleId"
+        WHERE ur."userId" = u."id"
+          AND ${sqlNormalizeExpr(Prisma.sql`r."name"`)} LIKE ${pattern} ESCAPE '\\'
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM "ResidentAssignment" ra
+        JOIN "PrivateArea" pa ON pa."id" = ra."privateAreaId"
+        WHERE ra."userId" = u."id"
+          AND ra."isActive" = true
+          AND pa."isActive" = true
+          AND (
+            ${sqlNormalizeExpr(Prisma.sql`ra."roleName"`)} LIKE ${pattern} ESCAPE '\\'
+            OR ${sqlNormalizeExpr(Prisma.sql`pa."name"`)} LIKE ${pattern} ESCAPE '\\'
+          )
+      )
+    )`;
+  });
+
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT u."id"
+    FROM "User" u
+    WHERE u."condominiumId" = ${condominiumId}
+      AND u."isActive" = true
+      AND u."userType" <> 'ADMIN'
+      AND u."parentId" IS NULL
+      AND ${Prisma.join(tokenConditions, " AND ")}
+  `);
+
+  return rows.map((row) => row.id);
+}
+
 function normalizeText(value?: string | null): string {
   if (!value) return "";
   return value
@@ -832,46 +895,19 @@ export class PrismaDirectoryRepository implements DirectoryRepository {
       parentId: null,
     };
 
+    let hasNoSearchMatches = false;
     if (query) {
-      where.OR = [
-        { businessName: { contains: filters.query, mode: "insensitive" } },
-        { firstName: { contains: filters.query, mode: "insensitive" } },
-        { lastName: { contains: filters.query, mode: "insensitive" } },
-        { email: { contains: filters.query, mode: "insensitive" } },
-        { phone: { contains: filters.query, mode: "insensitive" } },
-        {
-          userRoles: {
-            some: {
-              role: {
-                name: { contains: filters.query, mode: "insensitive" },
-              },
-            },
-          },
-        },
-        {
-          assignments: {
-            some: {
-              isActive: true,
-              roleName: { contains: filters.query, mode: "insensitive" },
-              privateArea: { isActive: true },
-            },
-          },
-        },
-        {
-          assignments: {
-            some: {
-              isActive: true,
-              privateArea: {
-                name: { contains: filters.query, mode: "insensitive" },
-                isActive: true,
-              },
-            },
-          },
-        },
-      ];
+      const matchedUserIds = await findMatchingDirectoryUserIds(condominium.id, query);
+      if (matchedUserIds.length === 0) {
+        hasNoSearchMatches = true;
+      } else {
+        where.id = { in: matchedUserIds };
+      }
     }
 
-    const users = await prisma.user.findMany({
+    const users = hasNoSearchMatches
+      ? []
+      : await prisma.user.findMany({
       where,
       orderBy: [
         { businessName: "asc" },

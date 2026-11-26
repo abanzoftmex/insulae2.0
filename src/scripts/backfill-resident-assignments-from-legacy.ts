@@ -134,9 +134,9 @@ async function main(): Promise<void> {
 
   const userLegacyIds = [...new Set(dedupedAssignments.map((row) => asInt(row.id_directorio)).filter((id): id is number => id !== null))];
   const roleLegacyIds = [...new Set(dedupedAssignments.map((row) => asInt(row.id_roles_condominal)).filter((id): id is number => id !== null))];
-  const privateAreaLegacyIds = [...new Set(dedupedAssignments.map((row) => asInt(row.id)).filter((id): id is number => id !== null))];
+  const targetLegacyIds = [...new Set(dedupedAssignments.map((row) => asInt(row.id)).filter((id): id is number => id !== null))];
 
-  const [users, roles, privateAreas] = await Promise.all([
+  const [users, roles, privateAreas, rentals] = await Promise.all([
     prisma.user.findMany({
       where: {
         condominiumId: condominium.id,
@@ -147,14 +147,21 @@ async function main(): Promise<void> {
     }),
     prisma.role.findMany({
       where: { legacyId: { in: roleLegacyIds } },
-      select: { id: true, legacyId: true, name: true },
+      select: { id: true, legacyId: true, legacyIdGral: true, name: true },
     }),
     prisma.privateArea.findMany({
       where: {
         condominiumId: condominium.id,
-        legacyId: { in: privateAreaLegacyIds },
+        legacyId: { in: targetLegacyIds },
       },
       select: { id: true, legacyId: true },
+    }),
+    prisma.rental.findMany({
+      where: {
+        condominiumId: condominium.id,
+        legacyId: { in: targetLegacyIds },
+      },
+      select: { legacyId: true, privateAreaId: true },
     }),
   ]);
 
@@ -163,6 +170,18 @@ async function main(): Promise<void> {
   const privateAreaByLegacyId = new Map(
     privateAreas.map((privateArea) => [privateArea.legacyId as number, privateArea.id]),
   );
+  const rentalPrivateAreaByLegacyId = new Map(
+    rentals
+      .filter((rental) => rental.legacyId !== null)
+      .map((rental) => [rental.legacyId as number, rental.privateAreaId]),
+  );
+
+  // En ROLES_CONDOMINAL, el campo `id` de DIRECTORIO_HAS_ASIGNACIONES es polimórfico:
+  // - idGral 1 (Dominio pleno), 4 (Admin subcondominio), 6 (Dueño Legal), 7 (Dueño Moral) -> AREAS_PRIVATIVAS.id_areas_privativas
+  // - idGral 3 (Arrendatario) -> ARRENDAMIENTOS.id_arrendamientos (resuelto a Rental.privateAreaId)
+  // - idGral 2 (Ficha de contacto -> DIRECTORIO), 0 (Admin), 5 (Solo Minisitio) -> no apuntan a un área privativa
+  const PRIVATE_AREA_ROLE_GRAL_IDS = new Set([1, 4, 6, 7]);
+  const RENTAL_ROLE_GRAL_ID = 3;
 
   const toInsert: Array<{
     condominiumId: string;
@@ -177,19 +196,19 @@ async function main(): Promise<void> {
   let skippedMissingUser = 0;
   let skippedMissingRole = 0;
   let skippedMissingPrivateArea = 0;
+  let skippedNonAreaRole = 0;
 
   for (const payload of dedupedAssignments) {
     const userLegacyId = asInt(payload.id_directorio);
     const roleLegacyId = asInt(payload.id_roles_condominal);
-    const privateAreaLegacyId = asInt(payload.id);
+    const targetLegacyId = asInt(payload.id);
 
-    if (userLegacyId === null || roleLegacyId === null || privateAreaLegacyId === null) {
+    if (userLegacyId === null || roleLegacyId === null || targetLegacyId === null) {
       continue;
     }
 
     const userId = userByLegacyId.get(userLegacyId) ?? null;
     const role = roleByLegacyId.get(roleLegacyId) ?? null;
-    const privateAreaId = privateAreaByLegacyId.get(privateAreaLegacyId) ?? null;
 
     if (!userId) {
       skippedMissingUser += 1;
@@ -198,6 +217,16 @@ async function main(): Promise<void> {
 
     if (!role) {
       skippedMissingRole += 1;
+      continue;
+    }
+
+    let privateAreaId: string | null = null;
+    if (PRIVATE_AREA_ROLE_GRAL_IDS.has(role.legacyIdGral)) {
+      privateAreaId = privateAreaByLegacyId.get(targetLegacyId) ?? null;
+    } else if (role.legacyIdGral === RENTAL_ROLE_GRAL_ID) {
+      privateAreaId = rentalPrivateAreaByLegacyId.get(targetLegacyId) ?? null;
+    } else {
+      skippedNonAreaRole += 1;
       continue;
     }
 
@@ -227,6 +256,7 @@ async function main(): Promise<void> {
     skippedMissingUser,
     skippedMissingRole,
     skippedMissingPrivateArea,
+    skippedNonAreaRole,
     apply,
   };
 

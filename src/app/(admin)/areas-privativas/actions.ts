@@ -362,6 +362,72 @@ export async function updateOrdinaryAreaChargeAction(formData: FormData): Promis
   redirect(`/areas-privativas/formulario-apol?id=${privateAreaId}`);
 }
 
+async function resolveRentalTenantContext(
+  condominiumId: string,
+  rawTenantName: string,
+): Promise<{ commerceId: string | null; matchingUserId: string | null }> {
+  const trimmed = rawTenantName.trim();
+  if (!trimmed) {
+    return { commerceId: null, matchingUserId: null };
+  }
+
+  const matchedCommerce = await prisma.commerce.findFirst({
+    where: {
+      condominiumId,
+      isActive: true,
+      name: { equals: trimmed, mode: "insensitive" },
+    },
+    select: { id: true },
+  });
+
+  const candidateUsers = await prisma.user.findMany({
+    where: {
+      condominiumId,
+      isActive: true,
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      businessName: true,
+    },
+  });
+
+  const target = trimmed.normalize("NFKD").toLowerCase();
+  const directUser = candidateUsers.find((u) => {
+    const b = (u.businessName || "").normalize("NFKD").toLowerCase().trim();
+    const fn = `${u.firstName || ""} ${u.lastName || ""}`.normalize("NFKD").toLowerCase().trim();
+    return b === target || fn === target;
+  });
+
+  if (directUser) {
+    return {
+      commerceId: matchedCommerce?.id ?? null,
+      matchingUserId: directUser.id,
+    };
+  }
+
+  // Si el arrendatario seleccionado es un comercio registrado en el directorio, resolver su usuario vinculado vía UserCommerce
+  const linkedUserCommerce = await prisma.userCommerce.findFirst({
+    where: {
+      condominiumId,
+      isActive: true,
+      user: { isActive: true },
+      OR: [
+        ...(matchedCommerce ? [{ commerceId: matchedCommerce.id }] : []),
+        { commerceName: { equals: trimmed, mode: "insensitive" } },
+      ],
+    },
+    orderBy: { sortOrder: "asc" },
+    select: { userId: true, commerceId: true },
+  });
+
+  return {
+    commerceId: matchedCommerce?.id ?? linkedUserCommerce?.commerceId ?? null,
+    matchingUserId: linkedUserCommerce?.userId ?? null,
+  };
+}
+
 export async function createPrivateAreaRentalAction(formData: FormData): Promise<void> {
   await assertPermission(MODULES.AREAS_PRIVATIVAS, "canCreate");
   const privateAreaId = toString(formData.get("privateAreaId"));
@@ -388,6 +454,11 @@ export async function createPrivateAreaRentalAction(formData: FormData): Promise
     return;
   }
 
+  const { commerceId, matchingUserId } = await resolveRentalTenantContext(
+    area.condominiumId,
+    tenantName,
+  );
+
   const existingRental = rentalId
     ? await prisma.rental.findFirst({
         where: { id: rentalId, privateAreaId: area.id },
@@ -399,6 +470,7 @@ export async function createPrivateAreaRentalAction(formData: FormData): Promise
       where: { id: existingRental.id },
       data: {
         tenantName: tenantName.length > 0 ? tenantName : null,
+        commerceId,
         startsAt,
         endsAt,
         status: status.length > 0 ? status : null,
@@ -411,6 +483,7 @@ export async function createPrivateAreaRentalAction(formData: FormData): Promise
         condominiumId: area.condominiumId,
         privateAreaId: area.id,
         tenantName: tenantName.length > 0 ? tenantName : null,
+        commerceId,
         startsAt,
         endsAt,
         status: status.length > 0 ? status : (tenantName.length > 0 ? "1" : null),
@@ -436,39 +509,17 @@ export async function createPrivateAreaRentalAction(formData: FormData): Promise
     },
   });
 
-  if (tenantName.trim().length > 0) {
-    const candidateUsers = await prisma.user.findMany({
-      where: {
+  if (matchingUserId) {
+    await prisma.residentAssignment.create({
+      data: {
         condominiumId: area.condominiumId,
+        privateAreaId: area.id,
+        userId: matchingUserId,
+        roleName: "Arrendatario",
+        startsAt: new Date(),
         isActive: true,
       },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        businessName: true,
-      },
     });
-
-    const target = tenantName.normalize("NFKD").toLowerCase().trim();
-    const matchingUser = candidateUsers.find((u) => {
-      const b = (u.businessName || "").normalize("NFKD").toLowerCase().trim();
-      const fn = `${u.firstName || ""} ${u.lastName || ""}`.normalize("NFKD").toLowerCase().trim();
-      return b === target || fn === target;
-    });
-
-    if (matchingUser) {
-      await prisma.residentAssignment.create({
-        data: {
-          condominiumId: area.condominiumId,
-          privateAreaId: area.id,
-          userId: matchingUser.id,
-          roleName: "Arrendatario",
-          startsAt: new Date(),
-          isActive: true,
-        },
-      });
-    }
   }
 
   revalidatePath("/areas-privativas");
@@ -680,6 +731,11 @@ export async function setPrivateAreaRentalTenantAction(formData: FormData): Prom
     return;
   }
 
+  const { commerceId, matchingUserId } = await resolveRentalTenantContext(
+    area.condominiumId,
+    tenantName,
+  );
+
   const latestRental = await prisma.rental.findFirst({
     where: {
       privateAreaId: area.id,
@@ -701,6 +757,7 @@ export async function setPrivateAreaRentalTenantAction(formData: FormData): Prom
       where: { id: latestRental.id },
       data: {
         tenantName: tenantName.length > 0 ? tenantName : null,
+        commerceId,
         ...(!isAlreadyActive && tenantName.length > 0 ? { status: "1" } : {}),
       },
     });
@@ -710,6 +767,7 @@ export async function setPrivateAreaRentalTenantAction(formData: FormData): Prom
         condominiumId: area.condominiumId,
         privateAreaId: area.id,
         tenantName,
+        commerceId,
         status: "1",
       },
     });
@@ -732,39 +790,17 @@ export async function setPrivateAreaRentalTenantAction(formData: FormData): Prom
     },
   });
 
-  if (tenantName.trim().length > 0) {
-    const candidateUsers = await prisma.user.findMany({
-      where: {
+  if (matchingUserId) {
+    await prisma.residentAssignment.create({
+      data: {
         condominiumId: area.condominiumId,
+        privateAreaId: area.id,
+        userId: matchingUserId,
+        roleName: "Arrendatario",
+        startsAt: new Date(),
         isActive: true,
       },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        businessName: true,
-      },
     });
-
-    const target = tenantName.normalize("NFKD").toLowerCase().trim();
-    const matchingUser = candidateUsers.find((u) => {
-      const b = (u.businessName || "").normalize("NFKD").toLowerCase().trim();
-      const fn = `${u.firstName || ""} ${u.lastName || ""}`.normalize("NFKD").toLowerCase().trim();
-      return b === target || fn === target;
-    });
-
-    if (matchingUser) {
-      await prisma.residentAssignment.create({
-        data: {
-          condominiumId: area.condominiumId,
-          privateAreaId: area.id,
-          userId: matchingUser.id,
-          roleName: "Arrendatario",
-          startsAt: new Date(),
-          isActive: true,
-        },
-      });
-    }
   }
 
   revalidatePath("/areas-privativas");

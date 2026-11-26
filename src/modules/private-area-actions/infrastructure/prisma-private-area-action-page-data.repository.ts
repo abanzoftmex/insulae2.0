@@ -175,31 +175,35 @@ function resolveAnnualOrdinaryFee(
 
 function toTenantOptions(input: {
   tenantNamesFromUsers: string[];
+  commerceNames: string[];
   rentals: Array<{ tenantName: string | null }>;
   currentTenantName: string | null;
 }): string[] {
-  const values = new Set<string>();
+  const byNormalizedKey = new Map<string, string>();
+  const addOption = (raw: string | null | undefined) => {
+    const trimmed = raw?.trim();
+    if (!trimmed) return;
+    const key = trimmed.normalize("NFKD").toLowerCase();
+    if (!byNormalizedKey.has(key)) {
+      byNormalizedKey.set(key, trimmed);
+    }
+  };
 
-  const currentTenantName = input.currentTenantName?.trim();
-  if (currentTenantName && currentTenantName.length > 0) {
-    values.add(currentTenantName);
+  addOption(input.currentTenantName);
+
+  for (const commerceName of input.commerceNames) {
+    addOption(commerceName);
   }
 
   for (const tenantNameFromUser of input.tenantNamesFromUsers) {
-    const name = tenantNameFromUser.trim();
-    if (name.length > 0) {
-      values.add(name);
-    }
+    addOption(tenantNameFromUser);
   }
 
   for (const rental of input.rentals) {
-    const tenantName = rental.tenantName?.trim();
-    if (tenantName && tenantName.length > 0) {
-      values.add(tenantName);
-    }
+    addOption(rental.tenantName);
   }
 
-  return Array.from(values).sort((a, b) => a.localeCompare(b, "es"));
+  return Array.from(byNormalizedKey.values()).sort((a, b) => a.localeCompare(b, "es"));
 }
 
 export class PrismaPrivateAreaActionPageDataRepository
@@ -417,6 +421,8 @@ export class PrismaPrivateAreaActionPageDataRepository
       landUseCatalogs,
       users,
       tenantUsers,
+      activeCommerces,
+      activeUserCommerces,
     ] = await Promise.all([
       prisma.project.findFirst({
         where: {
@@ -476,6 +482,27 @@ export class PrismaPrivateAreaActionPageDataRepository
           firstName: true,
           lastName: true,
           businessName: true,
+        },
+      }),
+      prisma.commerce.findMany({
+        where: {
+          condominiumId: area.condominiumId,
+          isActive: true,
+        },
+        select: {
+          name: true,
+        },
+      }),
+      prisma.userCommerce.findMany({
+        where: {
+          condominiumId: area.condominiumId,
+          isActive: true,
+          user: {
+            isActive: true,
+          },
+        },
+        select: {
+          commerceName: true,
         },
       }),
     ]);
@@ -795,6 +822,11 @@ export class PrismaPrivateAreaActionPageDataRepository
       .map((user) => toUserDisplayName(user))
       .filter((name) => name.trim().length > 0);
 
+    const commerceNames = [
+      ...activeCommerces.map((commerce) => commerce.name ?? ""),
+      ...activeUserCommerces.map((uc) => uc.commerceName ?? ""),
+    ].filter((name) => name.trim().length > 0);
+
     const latestRentalRecord = area.rentals[0];
     const currentTenantName = latestRentalRecord?.tenantName?.trim() || null;
 
@@ -926,6 +958,7 @@ export class PrismaPrivateAreaActionPageDataRepository
       userOptions,
       tenantOptions: toTenantOptions({
         tenantNamesFromUsers,
+        commerceNames,
         rentals: area.rentals,
         currentTenantName,
       }),

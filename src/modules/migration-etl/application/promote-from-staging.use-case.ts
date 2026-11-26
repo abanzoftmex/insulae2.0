@@ -1673,20 +1673,43 @@ export class PromoteFromStagingUseCase {
 
     const userLegacyIds = new Set<number>();
     const roleLegacyIds = new Set<number>();
-    const privateAreaLegacyIds = new Set<number>();
+    const targetLegacyIds = new Set<number>();
     for (const row of rows) {
       const payload = row.payload as Record<string, unknown>;
       const userLegacyId = asInt(payload.id_directorio);
       const roleLegacyId = asInt(payload.id_roles_condominal);
-      const privateAreaLegacyId = asInt(payload.id);
+      const targetLegacyId = asInt(payload.id);
       if (userLegacyId !== null) {
         userLegacyIds.add(userLegacyId);
       }
       if (roleLegacyId !== null) {
         roleLegacyIds.add(roleLegacyId);
       }
-      if (privateAreaLegacyId !== null) {
-        privateAreaLegacyIds.add(privateAreaLegacyId);
+      if (targetLegacyId !== null) {
+        targetLegacyIds.add(targetLegacyId);
+      }
+    }
+
+    const rentalStagingRows =
+      targetLegacyIds.size > 0
+        ? await prisma.legacyStagingRow.findMany({
+            where: {
+              runId,
+              legacyTable: "ARRENDAMIENTOS",
+              legacyId: { in: [...targetLegacyIds] },
+            },
+            select: { legacyId: true, payload: true },
+          })
+        : [];
+
+    const rentalToPrivateAreaLegacyId = new Map<number, number>();
+    const allPrivateAreaLegacyIds = new Set<number>(targetLegacyIds);
+    for (const rentalRow of rentalStagingRows) {
+      const rentalPayload = rentalRow.payload as Record<string, unknown>;
+      const areaLegacyId = asInt(rentalPayload.id_areas_privativas);
+      if (areaLegacyId !== null) {
+        rentalToPrivateAreaLegacyId.set(rentalRow.legacyId, areaLegacyId);
+        allPrivateAreaLegacyIds.add(areaLegacyId);
       }
     }
 
@@ -1714,7 +1737,7 @@ export class PromoteFromStagingUseCase {
           runId,
           legacyTable: "AREAS_PRIVATIVAS",
           targetEntity: "PrivateArea",
-          legacyId: { in: [...privateAreaLegacyIds] },
+          legacyId: { in: [...allPrivateAreaLegacyIds] },
         },
         select: { legacyId: true, targetId: true },
       }),
@@ -1749,23 +1772,23 @@ export class PromoteFromStagingUseCase {
       privateAreas.map((privateArea) => [privateArea.id, privateArea.condominiumId]),
     );
 
+    // En ROLES_CONDOMINAL, el campo `id` de DIRECTORIO_HAS_ASIGNACIONES es polimórfico:
+    // - idGral 1, 4, 6, 7 -> AREAS_PRIVATIVAS.id_areas_privativas
+    // - idGral 3 (Arrendatario) -> ARRENDAMIENTOS.id_arrendamientos (se resuelve a su id_areas_privativas)
+    // - idGral 2 (Ficha de contacto -> DIRECTORIO), 0, 5 -> no corresponden a PrivateArea
+    const PRIVATE_AREA_ROLE_GRAL_IDS = new Set([1, 4, 6, 7]);
+    const RENTAL_ROLE_GRAL_ID = 3;
+
     for (const row of rows) {
       const payload = row.payload as Record<string, unknown>;
       const userLegacyId = asInt(payload.id_directorio);
       const roleLegacyId = asInt(payload.id_roles_condominal);
-      const privateAreaLegacyId = asInt(payload.id);
+      const targetLegacyId = asInt(payload.id);
       const userId = userLegacyId === null ? null : userByLegacyId.get(userLegacyId) ?? null;
       const roleId = roleLegacyId === null ? null : roleByLegacyId.get(roleLegacyId) ?? null;
-      const privateAreaId =
-        privateAreaLegacyId === null ? null : privateAreaByLegacyId.get(privateAreaLegacyId) ?? null;
 
       if (!userId || !roleId) {
         await markPromotionError(row.id, "Dependencias faltantes (User o Role)");
-        continue;
-      }
-
-      if (privateAreaLegacyId !== null && !privateAreaId) {
-        await markPromotionError(row.id, "Dependencia faltante (PrivateArea)");
         continue;
       }
 
@@ -1773,6 +1796,25 @@ export class PromoteFromStagingUseCase {
       if (!roleRecord) {
         await markPromotionError(row.id, "Dependencia faltante (Role en catálogo)");
         continue;
+      }
+
+      let privateAreaId: string | null = null;
+      if (targetLegacyId !== null) {
+        if (PRIVATE_AREA_ROLE_GRAL_IDS.has(roleRecord.legacyIdGral)) {
+          privateAreaId = privateAreaByLegacyId.get(targetLegacyId) ?? null;
+          if (!privateAreaId) {
+            await markPromotionError(row.id, "Dependencia faltante (PrivateArea)");
+            continue;
+          }
+        } else if (roleRecord.legacyIdGral === RENTAL_ROLE_GRAL_ID) {
+          const resolvedAreaLegacyId = rentalToPrivateAreaLegacyId.get(targetLegacyId) ?? null;
+          privateAreaId =
+            resolvedAreaLegacyId === null ? null : privateAreaByLegacyId.get(resolvedAreaLegacyId) ?? null;
+          if (!privateAreaId) {
+            await markPromotionError(row.id, "Dependencia faltante (PrivateArea vía ARRENDAMIENTOS)");
+            continue;
+          }
+        }
       }
 
       const startsAt = asDate(payload.created_at);
