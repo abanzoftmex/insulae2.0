@@ -51,7 +51,8 @@ export class LegacyPrivateAreaActionsResolver
         })
       : null;
 
-    const canAddFap = canNavigate && context.isActive && context.hierarchyRole !== "FUSION";
+    // Permitir agregar FAPA a áreas privativas activas, incluyendo las clasificadas como Fusión.
+    const canAddFap = canNavigate && context.isActive;
     const addFapUrl = canAddFap
       ? buildInternalUrl("nueva", {
           parentId: privateAreaId,

@@ -1273,11 +1273,17 @@ export async function createPrivateAreaAction(formData: FormData): Promise<void>
 
   let parentM2ConstructionChildren: number | null = null;
   if (parentPrivateAreaIdInput.length > 0) {
-    const parentArea = await prisma.privateArea.findUnique({
-      where: { id: parentPrivateAreaIdInput },
-      select: { m2ConstructionChildren: true }
+    const parentArea = await prisma.privateArea.findFirst({
+      where: {
+        id: parentPrivateAreaIdInput,
+        condominiumId: condominium.id,
+      },
+      select: { id: true, isActive: true, m2ConstructionChildren: true },
     });
-    parentM2ConstructionChildren = parentArea?.m2ConstructionChildren ? Number(parentArea.m2ConstructionChildren) : null;
+    if (!parentArea || !parentArea.isActive) {
+      throw new Error("No se puede asignar una FAPA a un área padre inexistente o inactiva.");
+    }
+    parentM2ConstructionChildren = parentArea.m2ConstructionChildren ? Number(parentArea.m2ConstructionChildren) : null;
   }
 
   const areaM2 = m2Updated !== null ? m2Updated : 0;

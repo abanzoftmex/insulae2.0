@@ -176,6 +176,7 @@ function AssignmentSection(props: {
 export default async function FormularioApolPage({ searchParams }: PageProps) {
   await requirePageAccess(MODULES.AREAS_PRIVATIVAS, "canUpdate");
   const permissions = await getUserPermissions();
+  const canCreate = hasPermission(permissions, MODULES.AREAS_PRIVATIVAS, "canCreate");
   const canUpdate = hasPermission(permissions, MODULES.AREAS_PRIVATIVAS, "canUpdate");
   const canDelete = hasPermission(permissions, MODULES.AREAS_PRIVATIVAS, "canDelete");
 
@@ -273,17 +274,31 @@ export default async function FormularioApolPage({ searchParams }: PageProps) {
 
         <section className="grid gap-4 lg:grid-cols-2">
           <Card className="border-transparent shadow-layered lg:col-span-2">
-            <CardHeader className="px-4 py-3 border-b border-brand/40 bg-brand flex flex-row items-center justify-between rounded-t-card">
+            <CardHeader className="px-4 py-3 border-b border-brand/40 bg-brand flex flex-wrap flex-row items-center justify-between gap-2 rounded-t-card">
               <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-white">Información general</CardTitle>
-              {canUpdate ? (
-                <Button type="submit" variant="outline" size="sm" className="h-7 px-4 text-[10px] border-white/20 bg-white/10 text-white hover:bg-white hover:text-brand font-bold uppercase tracking-widest transition-colors">
-                  Guardar Cambios
-                </Button>
-              ) : (
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/20">
-                  Modo sólo lectura
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {canCreate && area.isActive && !area.isChild && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="h-7 px-3.5 text-[10px] border-emerald-300/60 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white font-bold uppercase tracking-widest transition-colors"
+                  >
+                    <Link href={`/areas-privativas/nueva?parentId=${area.privateAreaId}`}>
+                      + Agregar FAPA
+                    </Link>
+                  </Button>
+                )}
+                {canUpdate ? (
+                  <Button type="submit" variant="outline" size="sm" className="h-7 px-4 text-[10px] border-white/20 bg-white/10 text-white hover:bg-white hover:text-brand font-bold uppercase tracking-widest transition-colors">
+                    Guardar Cambios
+                  </Button>
+                ) : (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/20">
+                    Modo sólo lectura
+                  </span>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="p-4">
             <div className="mt-0 grid gap-4 md:grid-cols-2">

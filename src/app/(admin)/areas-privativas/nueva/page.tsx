@@ -73,10 +73,32 @@ export default async function NuevaAreaPrivativaPage({ searchParams }: PageProps
 
   let parentArea = null;
   if (parentId) {
-    parentArea = await prisma.privateArea.findUnique({
-      where: { id: parentId },
-      select: { name: true, isFusion: true },
+    parentArea = await prisma.privateArea.findFirst({
+      where: {
+        id: parentId,
+        condominiumId: condominium.id,
+      },
+      select: { id: true, name: true, isFusion: true, isActive: true },
     });
+
+    if (!parentArea || !parentArea.isActive) {
+      return (
+        <main className="mx-auto flex min-h-[70vh] w-full max-w-3xl items-center justify-center px-6 py-20">
+          <Card className="w-full max-w-sm text-center border-transparent shadow-layered p-8">
+            <Badge variant="brand" className="w-fit mx-auto rounded-full px-4 py-2 text-[10px] tracking-widest mb-4">
+              Nueva FAPA
+            </Badge>
+            <h1 className="text-2xl font-bold text-ink tracking-tighter uppercase">Área padre no disponible</h1>
+            <p className="mt-3 text-[12px] text-ink-soft">
+              No es posible agregar una FAPA porque el área padre no existe o se encuentra inactiva.
+            </p>
+            <Button variant="dark" size="sm" asChild className="mt-6">
+              <Link href="/areas-privativas">Volver a Áreas Privativas</Link>
+            </Button>
+          </Card>
+        </main>
+      );
+    }
   }
 
   const zones = condominium.zoneCatalogs;
