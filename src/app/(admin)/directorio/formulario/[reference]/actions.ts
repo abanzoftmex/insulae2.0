@@ -2,6 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { assertPermission } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
+import { getUserPermissions, hasPermission, readAdminSession } from "@/shared/application/auth/permissions";
+import { accessControlRepository, type DirectoryQrCredentialView } from "@/modules/access-control";
 
 import { updateDirectoryContactUseCase } from "@/modules/directory";
 import type { DirectoryContactUpdatePayload } from "@/modules/directory/domain/directory";
@@ -534,6 +536,85 @@ export async function saveCommerceForPersonAction(data: SaveCommerceInput) {
   } catch (error) {
     console.error("[saveCommerceForPersonAction] failed", error);
     return { ok: false, message: "No se pudo guardar el comercio." };
+  }
+}
+
+export async function generatePersonQrCredentialAction(
+  reference: string,
+  forceRegenerate = false,
+): Promise<{
+  ok: boolean;
+  message: string;
+  credential?: DirectoryQrCredentialView;
+}> {
+  try {
+    const session = await readAdminSession();
+    if (!session) {
+      return { ok: false, message: "Sesión no válida." };
+    }
+
+    const targetId = cleanUserId(reference);
+    const permissions = await getUserPermissions();
+    const canUpdateDirectory = hasPermission(permissions, MODULES.DIRECTORIO, "canUpdate");
+    const isOwnProfile = session.userId === targetId;
+
+    if (!canUpdateDirectory && !isOwnProfile) {
+      return {
+        ok: false,
+        message: "No tienes permiso para generar el código QR de esta persona.",
+      };
+    }
+
+    const credential = await accessControlRepository.getOrCreateQrCredentialForUser({
+      userId: targetId,
+      actorUserId: session.userId,
+      forceRegenerate: canUpdateDirectory ? forceRegenerate : false,
+    });
+
+    revalidatePath(`/directorio/formulario/${encodeURIComponent(reference)}`);
+    return {
+      ok: true,
+      message: "Código QR generado correctamente.",
+      credential,
+    };
+  } catch (error) {
+    console.error("[generatePersonQrCredentialAction] failed", error);
+    return {
+      ok: false,
+      message:
+        error instanceof Error ? error.message : "No se pudo generar el código QR.",
+    };
+  }
+}
+
+export async function revokePersonQrCredentialAction(
+  reference: string,
+): Promise<{
+  ok: boolean;
+  message: string;
+  credential?: DirectoryQrCredentialView | null;
+}> {
+  try {
+    await assertPermission(MODULES.DIRECTORIO, "canUpdate");
+    const targetId = cleanUserId(reference);
+    const credential = await accessControlRepository.revokeQrCredentialForUser({
+      userId: targetId,
+      reason: "Invalidado desde expediente maestro",
+    });
+
+    revalidatePath(`/directorio/formulario/${encodeURIComponent(reference)}`);
+    return {
+      ok: true,
+      message: "Código QR invalidado correctamente.",
+      credential,
+    };
+  } catch (error) {
+    console.error("[revokePersonQrCredentialAction] failed", error);
+    return {
+      ok: false,
+      message:
+        error instanceof Error ? error.message : "No se pudo invalidar el código QR.",
+    };
   }
 }
 

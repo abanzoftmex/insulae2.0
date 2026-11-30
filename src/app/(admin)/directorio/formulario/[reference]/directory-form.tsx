@@ -43,12 +43,16 @@ import type {
   DirectoryRoleOption,
   LinkedCommerce,
 } from "@/modules/directory/domain/directory";
+import type { DirectoryQrCredentialView } from "@/modules/access-control";
 import { getRoleBadgeStyles } from "@/modules/role/domain/role-colors";
+import { PersonQrCard } from "./person-qr-card";
 
 interface DirectoryFormProps {
   reference: string;
   condominiumSlug: string;
   initialData: DirectoryContactParticipation;
+  initialQrCredential?: DirectoryQrCredentialView | null;
+  canGenerateQr?: boolean;
   roleOptions: DirectoryRoleOption[];
   backHref: string;
   contactOptions?: Array<{ id: string; name: string }>;
@@ -61,6 +65,8 @@ export function DirectoryForm({
   reference,
   condominiumSlug,
   initialData,
+  initialQrCredential = null,
+  canGenerateQr,
   roleOptions,
   backHref,
   contactOptions = [],
@@ -1135,6 +1141,18 @@ export function DirectoryForm({
                   </div>
                 </div>
               </div>
+
+              <PersonQrCard
+                reference={reference}
+                personName={
+                  `${formData.firstName} ${formData.lastNamePaterno} ${formData.lastNameMaterno}`.trim() ||
+                  formData.businessName ||
+                  initialData.displayName
+                }
+                initialCredential={initialQrCredential}
+                canUpdate={canUpdate}
+                canGenerate={canGenerateQr ?? canUpdate}
+              />
             </div>
           )}
 

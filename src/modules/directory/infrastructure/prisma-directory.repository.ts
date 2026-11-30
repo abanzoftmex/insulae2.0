@@ -888,17 +888,23 @@ export class PrismaDirectoryRepository implements DirectoryRepository {
     const privateAreasM2Project = Number(condominium.projects[0]?.privateAreasM2 ?? 0);
     const query = normalizeText(filters.query);
 
+    const onlyUserId = filters.onlyUserId?.trim() || null;
+
     const where: Prisma.UserWhereInput = {
       condominiumId: condominium.id,
       isActive: true,
       NOT: { userType: "ADMIN" },
-      parentId: null,
+      ...(onlyUserId ? { id: onlyUserId } : { parentId: null }),
     };
 
     let hasNoSearchMatches = false;
     if (query) {
       const matchedUserIds = await findMatchingDirectoryUserIds(condominium.id, query);
-      if (matchedUserIds.length === 0) {
+      if (onlyUserId) {
+        if (!matchedUserIds.includes(onlyUserId)) {
+          hasNoSearchMatches = true;
+        }
+      } else if (matchedUserIds.length === 0) {
         hasNoSearchMatches = true;
       } else {
         where.id = { in: matchedUserIds };

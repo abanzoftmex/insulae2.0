@@ -39,6 +39,8 @@ export const MODULES = {
   AREAS_PRIVATIVAS_CASETA: "Áreas Privativas para caseta de seguridad",
   CAMBIO_FECHA_HISTORICO_PAGOS: "Cambio de fecha en histórico de pagos",
   SINCRONIZACION_LUCA: "Sincronización Luca",
+  GUARDIAS: "Guardias",
+  ENTRADAS_Y_SALIDAS: "Entradas y salidas",
 } as const;
 
 export type ModuleName = (typeof MODULES)[keyof typeof MODULES];

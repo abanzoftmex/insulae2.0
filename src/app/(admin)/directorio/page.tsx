@@ -1,6 +1,6 @@
 import { requirePageAccess } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
-import { getUserPermissions, hasPermission } from "@/shared/application/auth/permissions";
+import { getUserPermissions, hasPermission, readAdminSession } from "@/shared/application/auth/permissions";
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -81,18 +81,31 @@ function Paginator({ page, totalPages, buildHref }: { page: number; totalPages: 
 export default async function DirectorioPage(props: PageProps) {
   await requirePageAccess(MODULES.DIRECTORIO);
 
-  const permissions = await getUserPermissions();
+  const [permissions, session] = await Promise.all([
+    getUserPermissions(),
+    readAdminSession(),
+  ]);
   const canCreate = hasPermission(permissions, MODULES.DIRECTORIO, "canCreate");
   const canUpdate = hasPermission(permissions, MODULES.DIRECTORIO, "canUpdate");
   const canDelete = hasPermission(permissions, MODULES.DIRECTORIO, "canDelete");
+  const canManageDirectory = canCreate || canUpdate || canDelete;
+  const isSelfOnlyView = !canManageDirectory;
 
   const searchParams = await props.searchParams;
   const params = searchParams ?? {};
-  const query = pickParam(params.q).trim();
-  const page = parsePositiveInteger(pickParam(params.page), 1);
+  const query = isSelfOnlyView ? "" : pickParam(params.q).trim();
+  const page = isSelfOnlyView ? 1 : parsePositiveInteger(pickParam(params.page), 1);
   const pageSize = 50;
 
-  const directory = await getDirectoryUseCase.execute({ query, page, pageSize });
+  const directory =
+    isSelfOnlyView && !session?.userId
+      ? null
+      : await getDirectoryUseCase.execute({
+          query,
+          page,
+          pageSize,
+          ...(isSelfOnlyView && session?.userId ? { onlyUserId: session.userId } : {}),
+        });
   const vm = directory ? toDirectoryVM(directory) : null;
 
   if (!vm) {
@@ -125,39 +138,47 @@ export default async function DirectorioPage(props: PageProps) {
         <div className="flex items-start gap-3">
           <PageBackBadge className="mt-1.5 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h1 className="text-3xl font-bold text-brand tracking-tighter uppercase">Directorio de Personas</h1>
-            <Badge variant="brand" className="w-fit rounded-full px-4 py-2 text-[10px] tracking-widest">Gestión de Personas</Badge>
+            <h1 className="text-3xl font-bold text-brand tracking-tighter uppercase">
+              {isSelfOnlyView ? "Mi Perfil en el Directorio" : "Directorio de Personas"}
+            </h1>
+            <Badge variant="brand" className="w-fit rounded-full px-4 py-2 text-[10px] tracking-widest">
+              {isSelfOnlyView ? "Perfil Personal" : "Gestión de Personas"}
+            </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
-              Gestión centralizada de residentes, propietarios y personal operativo.
+              {isSelfOnlyView
+                ? "Consulta de tu registro personal y acceso a tu código QR de identificación."
+                : "Gestión centralizada de residentes, propietarios y personal operativo."}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <StatCard accent="lime" label="Total Personas" value={vm.totalUsers} icon={<Users className="h-3.5 w-3.5" />} />
-        <div className="md:col-span-3">
-          <Card className="p-3 shadow-layered border-transparent">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <form method="get" className="flex-1 flex flex-wrap sm:flex-nowrap gap-2 sm:gap-3">
-                <div className="flex-1 min-w-[180px] sm:min-w-0">
-                  <Input label="Buscador Universal" name="q" defaultValue={query} placeholder="Nombre, correo, teléfono, rol o unidad..." className="h-9" />
-                </div>
-                <Button type="submit" variant="outline" className="h-9 px-6 text-[10px] font-bold uppercase gap-2 border-line">
-                  <Search className="h-4 w-4" /> Buscar
-                </Button>
-              </form>
-              {canCreate && (
-                <Button asChild className="h-9 px-6 text-[10px] font-bold uppercase gap-2 bg-brand text-white hover:bg-brand-accent transition-colors shrink-0">
-                  <Link href="/directorio/formulario/nuevo">
-                    <Plus className="h-4 w-4" /> Agregar Persona
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </Card>
+      {canManageDirectory && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <StatCard accent="lime" label="Total Personas" value={vm.totalUsers} icon={<Users className="h-3.5 w-3.5" />} />
+          <div className="md:col-span-3">
+            <Card className="p-3 shadow-layered border-transparent">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <form method="get" className="flex-1 flex flex-wrap sm:flex-nowrap gap-2 sm:gap-3">
+                  <div className="flex-1 min-w-[180px] sm:min-w-0">
+                    <Input label="Buscador Universal" name="q" defaultValue={query} placeholder="Nombre, correo, teléfono, rol o unidad..." className="h-9" />
+                  </div>
+                  <Button type="submit" variant="outline" className="h-9 px-6 text-[10px] font-bold uppercase gap-2 border-line">
+                    <Search className="h-4 w-4" /> Buscar
+                  </Button>
+                </form>
+                {canCreate && (
+                  <Button asChild className="h-9 px-6 text-[10px] font-bold uppercase gap-2 bg-brand text-white hover:bg-brand-accent transition-colors shrink-0">
+                    <Link href="/directorio/formulario/nuevo">
+                      <Plus className="h-4 w-4" /> Agregar Persona
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </Card>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Table */}
       {vm.pagination.totalPages > 1 && (
@@ -355,10 +376,10 @@ export default async function DirectorioPage(props: PageProps) {
                               personName={person.displayName || person.legalNameLabel}
                             />
                           )}
-                          {canUpdate && (
+                          {(canUpdate || session?.userId === person.id) && (
                             <Button variant="dark" size="sm" asChild className="h-8 gap-2 px-4 text-[10px] font-bold uppercase shadow-md shadow-brand-deep/25">
                               <Link href={buildEditHref(person.reference)}>
-                                Perfil <ArrowRight className="h-3.5 w-3.5" />
+                                {canUpdate ? "Perfil" : "Mi perfil"} <ArrowRight className="h-3.5 w-3.5" />
                               </Link>
                             </Button>
                           )}
@@ -415,7 +436,9 @@ export default async function DirectorioPage(props: PageProps) {
 
       <div className="flex flex-wrap justify-between items-center gap-2 py-2 px-1">
          <p className="text-[11px] font-bold text-ink-soft/70 uppercase tracking-widest">
-           Base de datos consolidada · {vm.totalUsers} Personas en sistema
+           {isSelfOnlyView
+             ? "Vista restringida a tu propio registro de persona"
+             : `Base de datos consolidada · ${vm.totalUsers} Personas en sistema`}
          </p>
          <Paginator page={vm.pagination.page} totalPages={vm.pagination.totalPages} buildHref={buildHref} />
       </div>

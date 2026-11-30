@@ -2,6 +2,8 @@ export interface DirectoryFilters {
   query: string;
   page: number;
   pageSize: number;
+  /** Cuando se especifica, restringe la consulta del directorio exclusivamente a ese usuario. */
+  onlyUserId?: string;
 }
 
 export interface DirectoryPagination {

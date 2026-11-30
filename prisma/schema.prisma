@@ -63,6 +63,8 @@ model Condominium {
   lucaApiBaseUrl                String?
   lucaWebhookSecret             String?
   lucaSyncEvents               LucaSyncEvent[]
+  userQrCredentials            UserQrCredential[]
+  accessEntryLogs              AccessEntryLog[]
 }
 
 model User {
@@ -112,6 +114,10 @@ model User {
   parentId                       String?
   parent                         User?                                    @relation("UserChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children                       User[]                                   @relation("UserChildren")
+  qrCredential                   UserQrCredential?                        @relation("UserQrOwner")
+  generatedQrCredentials         UserQrCredential[]                       @relation("UserQrGeneratedBy")
+  accessEntries                  AccessEntryLog[]                         @relation("AccessEntryPerson")
+  registeredAccessEntries        AccessEntryLog[]                         @relation("AccessEntryGuard")
 
   @@unique([condominiumId, legacyId])
   @@index([condominiumId])
@@ -323,6 +329,7 @@ model PrivateArea {
   rentals                  Rental[]
   assignments              ResidentAssignment[]
   tickets                  Ticket[]
+  accessEntryLogs          AccessEntryLog[]
 
   @@unique([condominiumId, legacyId])
   @@index([condominiumId])
@@ -1456,3 +1463,49 @@ model RegistrationType {
   @@unique([condominiumId, code])
   @@index([condominiumId])
 }
+
+model UserQrCredential {
+  id                String           @id @default(uuid())
+  condominiumId     String
+  userId            String           @unique
+  qrToken           String           @unique
+  tokenHash         String           @unique
+  isActive          Boolean          @default(true)
+  generatedAt       DateTime         @default(now())
+  generatedByUserId String?
+  revokedAt         DateTime?
+  revokedReason     String?
+  updatedAt         DateTime         @updatedAt
+  condominium       Condominium      @relation(fields: [condominiumId], references: [id])
+  user              User             @relation("UserQrOwner", fields: [userId], references: [id], onDelete: Cascade)
+  generatedBy       User?            @relation("UserQrGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: SetNull)
+  accessEntries     AccessEntryLog[]
+
+  @@index([condominiumId, isActive])
+}
+
+model AccessEntryLog {
+  id                    String            @id @default(uuid())
+  condominiumId         String
+  userId                String
+  qrCredentialId        String?
+  guardUserId           String
+  privateAreaId         String?
+  enteredAt             DateTime          @default(now())
+  scanNonce             String            @unique
+  personFullName        String
+  personTypeLabel       String
+  registrationTypeLabel String
+  apolfapSnapshot       String
+  guardFullName         String
+  condominium           Condominium       @relation(fields: [condominiumId], references: [id])
+  user                  User              @relation("AccessEntryPerson", fields: [userId], references: [id])
+  qrCredential          UserQrCredential? @relation(fields: [qrCredentialId], references: [id], onDelete: SetNull)
+  guardUser             User              @relation("AccessEntryGuard", fields: [guardUserId], references: [id])
+  privateArea           PrivateArea?      @relation(fields: [privateAreaId], references: [id], onDelete: SetNull)
+
+  @@index([condominiumId, enteredAt(sort: Desc)])
+  @@index([condominiumId, userId, enteredAt(sort: Desc)])
+  @@index([guardUserId])
+}
+

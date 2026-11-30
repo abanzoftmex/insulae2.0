@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requirePageAccess } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
 import type { Metadata } from "next";
@@ -8,8 +9,9 @@ import {
 import { DirectoryForm } from "./directory-form";
 import { PROJECT_SCOPE } from "@/config/project-scope";
 
-import { getUserPermissions, hasPermission } from "@/shared/application/auth/permissions";
+import { getUserPermissions, hasPermission, readAdminSession } from "@/shared/application/auth/permissions";
 import { prisma } from "@/shared/infrastructure/db/prisma";
+import { accessControlRepository } from "@/modules/access-control";
 
 export const metadata: Metadata = {
   title: "Expediente Maestro | Insulae 2.0",
@@ -55,35 +57,47 @@ function isUuidReference(reference: string): boolean {
 export default async function DirectorioFormularioPage({ params, searchParams }: PageProps) {
   const [{ reference }, rawSearchParams] = await Promise.all([params, searchParams]);
   const isNew = reference === "nuevo";
-  await requirePageAccess(MODULES.DIRECTORIO, isNew ? "canCreate" : "canUpdate");
-  const permissions = await getUserPermissions();
+  await requirePageAccess(MODULES.DIRECTORIO, isNew ? "canCreate" : "canRead");
+  const [permissions, session] = await Promise.all([
+    getUserPermissions(),
+    readAdminSession(),
+  ]);
   const canCreate = hasPermission(permissions, MODULES.DIRECTORIO, "canCreate");
   const canUpdate = hasPermission(permissions, MODULES.DIRECTORIO, "canUpdate");
   const canDelete = hasPermission(permissions, MODULES.DIRECTORIO, "canDelete");
+  const canManageDirectory = canCreate || canUpdate || canDelete;
   const query = pickParam(rawSearchParams?.q).trim();
   const page = pickParam(rawSearchParams?.page).trim() || "1";
-  
+
+  // Usuarios sin permisos administrativos de Directorio solo pueden consultar su propio perfil.
+  const targetUserId = extractUserId(reference);
+  if (!isNew && !canManageDirectory && (!session || session.userId !== targetUserId)) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(MODULES.DIRECTORIO)}`);
+  }
+
   const [detail, roles, availableContacts] = await Promise.all([
     isUuidReference(reference)
       ? await getDirectoryContactParticipationUseCase.execute(reference)
       : null,
-    getDirectoryRolesUseCase.execute(),
-    prisma.user.findMany({
-      where: { isActive: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        lastNamePaterno: true,
-        lastNameMaterno: true,
-        businessName: true,
-      },
-      orderBy: [{ firstName: "asc" }, { businessName: "asc" }],
-      take: 1000,
-    }).then(users => users.map(u => ({
-      id: u.id,
-      name: `${u.firstName ?? ""} ${u.lastNamePaterno ?? u.lastName ?? ""} ${u.lastNameMaterno ?? ""}`.trim() || u.businessName || "Sin nombre"
-    })))
+    canManageDirectory ? getDirectoryRolesUseCase.execute() : Promise.resolve([]),
+    canManageDirectory
+      ? prisma.user.findMany({
+          where: { isActive: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            lastNamePaterno: true,
+            lastNameMaterno: true,
+            businessName: true,
+          },
+          orderBy: [{ firstName: "asc" }, { businessName: "asc" }],
+          take: 1000,
+        }).then(users => users.map(u => ({
+          id: u.id,
+          name: `${u.firstName ?? ""} ${u.lastNamePaterno ?? u.lastName ?? ""} ${u.lastNameMaterno ?? ""}`.trim() || u.businessName || "Sin nombre"
+        })))
+      : Promise.resolve([]),
   ]);
 
   const backHref = (() => {
@@ -108,6 +122,8 @@ export default async function DirectorioFormularioPage({ params, searchParams }:
   }
 
   const adminRoleOptions = roles.filter((role) => role.legacyIdGral === 0);
+  const initialQrCredential = await accessControlRepository.getQrCredentialForUser(detail.id);
+  const canGenerateQr = canUpdate || session?.userId === detail.id;
 
   return (
     <div className="animate-in fade-in duration-500">
@@ -115,6 +131,8 @@ export default async function DirectorioFormularioPage({ params, searchParams }:
         reference={reference}
         condominiumSlug={PROJECT_SCOPE.condominiumCode}
         initialData={detail}
+        initialQrCredential={initialQrCredential}
+        canGenerateQr={canGenerateQr}
         roleOptions={adminRoleOptions}
         contactOptions={availableContacts}
         backHref={backHref}
