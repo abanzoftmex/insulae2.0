@@ -16,8 +16,13 @@ import {
   normalizePath,
 } from "@/components/layout/app-sidebar";
 
-// Pantallas públicas que se renderizan sin sidebar ni navbar.
-const BARE_PATHS = new Set(["/login", "/olvide-contrasena", "/restablecer-contrasena"]);
+// Pantallas públicas que se renderizan sin sidebar, sin navbar y sin cierre por inactividad.
+const BARE_PATHS = new Set([
+  "/login",
+  "/olvide-contrasena",
+  "/restablecer-contrasena",
+  "/pantalla-qr",
+]);
 
 export function AppShell({
   children,

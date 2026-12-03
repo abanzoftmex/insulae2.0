@@ -41,6 +41,7 @@ export const MODULES = {
   SINCRONIZACION_LUCA: "Sincronización Luca",
   GUARDIAS: "Guardias",
   ENTRADAS_Y_SALIDAS: "Entradas y salidas",
+  ENTRADA_QR: "ENTRADA QR",
 } as const;
 
 export type ModuleName = (typeof MODULES)[keyof typeof MODULES];

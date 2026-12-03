@@ -7,8 +7,13 @@ import {
   verifyCondominoToken,
 } from "@/shared/application/auth/condomino-token";
 
-/** Rutas que se sirven sin sesión (login y recuperación de contraseña). */
-const PUBLIC_PATHS = new Set(["/login", "/olvide-contrasena", "/restablecer-contrasena"]);
+/** Rutas que se sirven sin sesión (login, recuperación de contraseña y exhibición pública del QR general). */
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/olvide-contrasena",
+  "/restablecer-contrasena",
+  "/pantalla-qr",
+]);
 
 /** Pantallas del portal de condóminos que no requieren sesión. */
 const MINISITIO_PUBLIC_PATHS = new Set(

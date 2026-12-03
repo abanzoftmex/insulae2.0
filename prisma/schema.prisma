@@ -64,6 +64,7 @@ model Condominium {
   lucaWebhookSecret             String?
   lucaSyncEvents               LucaSyncEvent[]
   userQrCredentials            UserQrCredential[]
+  generalAccessQrs             GeneralAccessQr[]
   accessEntryLogs              AccessEntryLog[]
 }
 
@@ -116,6 +117,7 @@ model User {
   children                       User[]                                   @relation("UserChildren")
   qrCredential                   UserQrCredential?                        @relation("UserQrOwner")
   generatedQrCredentials         UserQrCredential[]                       @relation("UserQrGeneratedBy")
+  generatedGeneralAccessQrs      GeneralAccessQr[]                        @relation("GeneralAccessQrGeneratedBy")
   accessEntries                  AccessEntryLog[]                         @relation("AccessEntryPerson")
   registeredAccessEntries        AccessEntryLog[]                         @relation("AccessEntryGuard")
 
@@ -1484,11 +1486,31 @@ model UserQrCredential {
   @@index([condominiumId, isActive])
 }
 
+model GeneralAccessQr {
+  id                String           @id @default(uuid())
+  condominiumId     String
+  accessPointCode   String
+  accessPointName   String
+  qrToken           String           @unique
+  tokenHash         String           @unique
+  isActive          Boolean          @default(true)
+  generatedAt       DateTime         @default(now())
+  generatedByUserId String?
+  updatedAt         DateTime         @updatedAt
+  condominium       Condominium      @relation(fields: [condominiumId], references: [id])
+  generatedBy       User?            @relation("GeneralAccessQrGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: SetNull)
+  accessEntries     AccessEntryLog[]
+
+  @@unique([condominiumId, accessPointCode])
+  @@index([condominiumId, isActive])
+}
+
 model AccessEntryLog {
   id                    String            @id @default(uuid())
   condominiumId         String
   userId                String
   qrCredentialId        String?
+  generalAccessQrId     String?
   guardUserId           String
   privateAreaId         String?
   enteredAt             DateTime          @default(now())
@@ -1498,14 +1520,18 @@ model AccessEntryLog {
   registrationTypeLabel String
   apolfapSnapshot       String
   guardFullName         String
+  accessMethod          String            @default("QR_PERSONAL_GUARDIA")
+  accessPointLabel      String            @default("Val'Quirico")
   condominium           Condominium       @relation(fields: [condominiumId], references: [id])
   user                  User              @relation("AccessEntryPerson", fields: [userId], references: [id])
   qrCredential          UserQrCredential? @relation(fields: [qrCredentialId], references: [id], onDelete: SetNull)
+  generalAccessQr       GeneralAccessQr?  @relation(fields: [generalAccessQrId], references: [id], onDelete: SetNull)
   guardUser             User              @relation("AccessEntryGuard", fields: [guardUserId], references: [id])
   privateArea           PrivateArea?      @relation(fields: [privateAreaId], references: [id], onDelete: SetNull)
 
   @@index([condominiumId, enteredAt(sort: Desc)])
   @@index([condominiumId, userId, enteredAt(sort: Desc)])
   @@index([guardUserId])
+  @@index([generalAccessQrId])
 }
 

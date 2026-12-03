@@ -1,3 +1,27 @@
+export const ACCESS_METHODS = {
+  QR_GENERAL_AUTONOMO: "QR_GENERAL_AUTONOMO",
+  QR_PERSONAL_GUARDIA: "QR_PERSONAL_GUARDIA",
+} as const;
+
+export type AccessMethod = (typeof ACCESS_METHODS)[keyof typeof ACCESS_METHODS];
+
+export const GENERAL_ACCESS_POINT = {
+  code: "VALQUIRICO_ENTRADA_GENERAL",
+  name: "Entrada General Val'Quirico",
+} as const;
+
+export interface GeneralAccessQrView {
+  id: string;
+  condominiumId: string;
+  condominiumName: string;
+  accessPointCode: string;
+  accessPointName: string;
+  qrToken: string;
+  isActive: boolean;
+  generatedAt: string;
+  updatedAt: string;
+}
+
 export interface DirectoryQrCredentialView {
   credentialId: string;
   qrToken: string;
@@ -24,6 +48,8 @@ export interface RegisteredEntryConfirmation {
   registrationTypeLabel: string;
   apolfapSnapshot: string;
   guardFullName: string;
+  accessMethod: string;
+  accessPointLabel: string;
   wasDuplicatePrevented: boolean;
 }
 
@@ -43,6 +69,8 @@ export interface AccessEntryHistoryRow {
   registrationTypeLabel: string;
   apolfapSnapshot: string;
   guardFullName: string;
+  accessMethod: string;
+  accessPointLabel: string;
 }
 
 export interface AccessEntryHistoryPage {

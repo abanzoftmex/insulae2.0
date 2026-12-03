@@ -2,8 +2,18 @@
 import { revalidatePath } from "next/cache";
 import { assertPermission } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
-import { getUserPermissions, hasPermission, readAdminSession } from "@/shared/application/auth/permissions";
-import { accessControlRepository, type DirectoryQrCredentialView } from "@/modules/access-control";
+import {
+  getPermissionsForUser,
+  getUserPermissions,
+  hasEntradaQrPermission,
+  hasPermission,
+  readAdminSession,
+} from "@/shared/application/auth/permissions";
+import {
+  accessControlRepository,
+  type DirectoryQrCredentialView,
+  type RegisteredEntryConfirmation,
+} from "@/modules/access-control";
 
 import { updateDirectoryContactUseCase } from "@/modules/directory";
 import type { DirectoryContactUpdatePayload } from "@/modules/directory/domain/directory";
@@ -536,6 +546,56 @@ export async function saveCommerceForPersonAction(data: SaveCommerceInput) {
   } catch (error) {
     console.error("[saveCommerceForPersonAction] failed", error);
     return { ok: false, message: "No se pudo guardar el comercio." };
+  }
+}
+
+export async function registerGeneralQrEntryAction(
+  rawQrToken: string,
+  clientAttemptId?: string,
+): Promise<{
+  ok: boolean;
+  message: string;
+  entry?: RegisteredEntryConfirmation;
+}> {
+  try {
+    const session = await readAdminSession();
+    if (!session) {
+      return {
+        ok: false,
+        message: "Debes iniciar sesión para registrar tu entrada.",
+      };
+    }
+
+    // Validación obligatoria en backend directamente contra base de datos en cada intento
+    const permissions = await getPermissionsForUser(session.userId);
+    if (!hasEntradaQrPermission(permissions)) {
+      return {
+        ok: false,
+        message:
+          "No cuentas con el permiso ENTRADA QR activo para registrar tu entrada.",
+      };
+    }
+
+    const entry = await accessControlRepository.registerAutonomousGeneralQrEntry({
+      rawQrToken,
+      authenticatedUserId: session.userId,
+      clientAttemptId,
+    });
+
+    revalidatePath("/entradas-y-salidas");
+    return {
+      ok: true,
+      message: "Acceso registrado",
+      entry,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "No fue posible registrar la entrada.",
+    };
   }
 }
 

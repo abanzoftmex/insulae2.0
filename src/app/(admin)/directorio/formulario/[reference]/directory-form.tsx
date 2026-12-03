@@ -46,6 +46,7 @@ import type {
 import type { DirectoryQrCredentialView } from "@/modules/access-control";
 import { getRoleBadgeStyles } from "@/modules/role/domain/role-colors";
 import { PersonQrCard } from "./person-qr-card";
+import { AccessQrScannerCard } from "./access-qr-scanner-card";
 
 interface DirectoryFormProps {
   reference: string;
@@ -53,6 +54,8 @@ interface DirectoryFormProps {
   initialData: DirectoryContactParticipation;
   initialQrCredential?: DirectoryQrCredentialView | null;
   canGenerateQr?: boolean;
+  isOwnProfile?: boolean;
+  canUseEntradaQr?: boolean;
   roleOptions: DirectoryRoleOption[];
   backHref: string;
   contactOptions?: Array<{ id: string; name: string }>;
@@ -67,6 +70,8 @@ export function DirectoryForm({
   initialData,
   initialQrCredential = null,
   canGenerateQr,
+  isOwnProfile = false,
+  canUseEntradaQr = false,
   roleOptions,
   backHref,
   contactOptions = [],
@@ -468,6 +473,17 @@ export function DirectoryForm({
           {message.type === "success" ? <Check className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
           <span className="text-[11px] font-bold uppercase tracking-tight">{message.text}</span>
         </div>
+      )}
+
+      {/* Escaneo de QR General de Acceso (solo perfil propio con permiso ENTRADA QR activo) */}
+      {isOwnProfile && canUseEntradaQr && (
+        <AccessQrScannerCard
+          personName={
+            `${formData.firstName} ${formData.lastNamePaterno} ${formData.lastNameMaterno}`.trim() ||
+            formData.businessName ||
+            initialData.displayName
+          }
+        />
       )}
 
       {/* Tabs Selector */}

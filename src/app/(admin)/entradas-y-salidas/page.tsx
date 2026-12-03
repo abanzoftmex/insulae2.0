@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePageAccess } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
-import { accessControlRepository } from "@/modules/access-control";
+import {
+  ACCESS_METHODS,
+  accessControlRepository,
+} from "@/modules/access-control";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card } from "@/components/ui/card";
@@ -18,6 +21,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  MapPin,
+  QrCode,
   X,
 } from "lucide-react";
 
@@ -137,7 +142,7 @@ export default async function EntradasYSalidasPage(props: PageProps) {
               Historial de Entradas
             </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
-              Registro histórico y auditable de entradas verificadas mediante código QR.
+              Registro histórico y auditable de entradas verificadas mediante QR general de acceso.
             </p>
           </div>
         </div>
@@ -172,10 +177,10 @@ export default async function EntradasYSalidasPage(props: PageProps) {
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_170px_170px_auto] gap-3 items-end"
         >
           <Input
-            label="Buscar por persona, APOL/FAPA o guardia"
+            label="Buscar por persona, APOL/FAPA o punto de acceso"
             name="q"
             defaultValue={query}
-            placeholder="Ej. José Francisco Ortiz, VQ#164-030..."
+            placeholder="Ej. José Francisco Ortiz, VQ#164-030, Val'Quirico..."
             className="h-9"
           />
           <Input
@@ -251,14 +256,15 @@ export default async function EntradasYSalidasPage(props: PageProps) {
                 <th className="px-4">Tipo de persona</th>
                 <th className="px-4">Tipo de registro</th>
                 <th className="px-4">APOL/FAPA asociada</th>
-                <th className="px-4">Guardia que registró</th>
+                <th className="px-4">Punto de acceso</th>
+                <th className="px-4">Método / Registro</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5">
               {history.rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="py-20 text-center text-ink-soft/50 italic font-bold uppercase text-[11px]"
                   >
                     Sin registros de entrada que coincidan con la consulta
@@ -309,9 +315,25 @@ export default async function EntradasYSalidasPage(props: PageProps) {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                        <ShieldCheck className="h-3.5 w-3.5 text-brand shrink-0" />
-                        {row.guardFullName}
+                        <MapPin className="h-3.5 w-3.5 text-brand shrink-0" />
+                        {row.accessPointLabel || "Val'Quirico"}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {row.accessMethod === ACCESS_METHODS.QR_GENERAL_AUTONOMO ? (
+                        <Badge
+                          variant="success"
+                          className="rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-widest inline-flex items-center gap-1"
+                        >
+                          <QrCode className="h-3 w-3" />
+                          QR general / autónomo
+                        </Badge>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                          <ShieldCheck className="h-3.5 w-3.5 text-brand shrink-0" />
+                          {row.guardFullName}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))

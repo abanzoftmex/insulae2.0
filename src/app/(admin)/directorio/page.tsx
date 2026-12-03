@@ -1,6 +1,11 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
+import { redirect } from "next/navigation";
 import { MODULES } from "@/shared/application/auth/modules";
-import { getUserPermissions, hasPermission, readAdminSession } from "@/shared/application/auth/permissions";
+import {
+  getUserPermissions,
+  hasEntradaQrPermission,
+  hasPermission,
+  readAdminSession,
+} from "@/shared/application/auth/permissions";
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -79,12 +84,18 @@ function Paginator({ page, totalPages, buildHref }: { page: number; totalPages: 
 }
 
 export default async function DirectorioPage(props: PageProps) {
-  await requirePageAccess(MODULES.DIRECTORIO);
-
   const [permissions, session] = await Promise.all([
     getUserPermissions(),
     readAdminSession(),
   ]);
+  if (!session) redirect("/login");
+
+  const canReadDirectory = hasPermission(permissions, MODULES.DIRECTORIO, "canRead");
+  const canUseEntradaQr = hasEntradaQrPermission(permissions);
+  if (!canReadDirectory && !canUseEntradaQr) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(MODULES.DIRECTORIO)}`);
+  }
+
   const canCreate = hasPermission(permissions, MODULES.DIRECTORIO, "canCreate");
   const canUpdate = hasPermission(permissions, MODULES.DIRECTORIO, "canUpdate");
   const canDelete = hasPermission(permissions, MODULES.DIRECTORIO, "canDelete");
@@ -146,7 +157,7 @@ export default async function DirectorioPage(props: PageProps) {
             </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
               {isSelfOnlyView
-                ? "Consulta de tu registro personal y acceso a tu código QR de identificación."
+                ? "Consulta de tu registro personal y acceso para escanear el QR general de Val'Quirico."
                 : "Gestión centralizada de residentes, propietarios y personal operativo."}
             </p>
           </div>

@@ -1,18 +1,24 @@
 import { Prisma } from "@prisma/client";
 import { PROJECT_SCOPE } from "@/config/project-scope";
 import { prisma } from "@/shared/infrastructure/db/prisma";
-import type {
-  AccessEntryHistoryFilters,
-  AccessEntryHistoryPage,
-  DirectoryQrCredentialView,
-  RegisteredEntryConfirmation,
-  ScannedPersonSnapshot,
+import {
+  ACCESS_METHODS,
+  GENERAL_ACCESS_POINT,
+  type AccessEntryHistoryFilters,
+  type AccessEntryHistoryPage,
+  type DirectoryQrCredentialView,
+  type GeneralAccessQrView,
+  type RegisteredEntryConfirmation,
+  type ScannedPersonSnapshot,
 } from "../domain/access-control";
 import {
   decryptStoredQrTokenWithMetadata,
+  deriveAutonomousScanNonce,
   encryptQrTokenForStorage,
+  generateGeneralAccessQrToken,
   generateOpaqueQrToken,
   hashQrToken,
+  isWellFormedGeneralQrToken,
   isWellFormedQrToken,
   signScanConfirmationToken,
   verifyScanConfirmationToken,
@@ -137,7 +143,18 @@ export class PrismaAccessControlRepository {
     if (!record) return null;
 
     const isActive = record.isActive && record.revokedAt === null;
-    const qrToken = isActive ? await this.unwrapAndMigrateQrTokenIfNeeded(record) : "";
+    let qrToken = "";
+    if (isActive) {
+      try {
+        qrToken = await this.unwrapAndMigrateQrTokenIfNeeded(record);
+      } catch (err) {
+        console.warn(
+          `[AccessControl] No se pudo descifrar credencial QR personal (${record.id}) con las claves configuradas:`,
+          err instanceof Error ? err.message : err,
+        );
+        return null;
+      }
+    }
 
     return {
       credentialId: record.id,
@@ -502,6 +519,8 @@ export class PrismaAccessControlRepository {
         registrationTypeLabel: existingByNonce.registrationTypeLabel,
         apolfapSnapshot: existingByNonce.apolfapSnapshot,
         guardFullName: existingByNonce.guardFullName,
+        accessMethod: existingByNonce.accessMethod,
+        accessPointLabel: existingByNonce.accessPointLabel,
         wasDuplicatePrevented: true,
       };
     }
@@ -578,6 +597,8 @@ export class PrismaAccessControlRepository {
         registrationTypeLabel: recentDuplicate.registrationTypeLabel,
         apolfapSnapshot: recentDuplicate.apolfapSnapshot,
         guardFullName: recentDuplicate.guardFullName,
+        accessMethod: recentDuplicate.accessMethod,
+        accessPointLabel: recentDuplicate.accessPointLabel,
         wasDuplicatePrevented: true,
       };
     }
@@ -598,6 +619,8 @@ export class PrismaAccessControlRepository {
           registrationTypeLabel: snapshot.registrationTypeLabel,
           apolfapSnapshot: snapshot.apolfapLabel,
           guardFullName,
+          accessMethod: ACCESS_METHODS.QR_PERSONAL_GUARDIA,
+          accessPointLabel: PROJECT_SCOPE.condominiumName,
         },
       });
 
@@ -609,6 +632,8 @@ export class PrismaAccessControlRepository {
         registrationTypeLabel: created.registrationTypeLabel,
         apolfapSnapshot: created.apolfapSnapshot,
         guardFullName: created.guardFullName,
+        accessMethod: created.accessMethod,
+        accessPointLabel: created.accessPointLabel,
         wasDuplicatePrevented: false,
       };
     } catch (error) {
@@ -625,6 +650,355 @@ export class PrismaAccessControlRepository {
             registrationTypeLabel: concurrent.registrationTypeLabel,
             apolfapSnapshot: concurrent.apolfapSnapshot,
             guardFullName: concurrent.guardFullName,
+            accessMethod: concurrent.accessMethod,
+            accessPointLabel: concurrent.accessPointLabel,
+            wasDuplicatePrevented: true,
+          };
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async unwrapAndMigrateGeneralQrTokenIfNeeded(record: {
+    id: string;
+    qrToken: string;
+    isActive: boolean;
+  }): Promise<string> {
+    const { plainToken, needsReencryption } = decryptStoredQrTokenWithMetadata(record.qrToken);
+    if (needsReencryption && record.isActive) {
+      const reencrypted = encryptQrTokenForStorage(plainToken);
+      await prisma.generalAccessQr
+        .update({
+          where: { id: record.id },
+          data: { qrToken: reencrypted },
+        })
+        .catch((err) => {
+          console.warn("[AccessControl] No se pudo re-cifrar QR general en lectura:", err);
+        });
+    }
+    return plainToken;
+  }
+
+  async getGeneralAccessQr(): Promise<GeneralAccessQrView | null> {
+    const condominium = await this.resolveActiveCondominium();
+    if (!condominium) return null;
+
+    const record = await prisma.generalAccessQr.findUnique({
+      where: {
+        condominiumId_accessPointCode: {
+          condominiumId: condominium.id,
+          accessPointCode: GENERAL_ACCESS_POINT.code,
+        },
+      },
+      select: {
+        id: true,
+        condominiumId: true,
+        accessPointCode: true,
+        accessPointName: true,
+        qrToken: true,
+        isActive: true,
+        generatedAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!record || !record.isActive) return null;
+
+    let plainToken = "";
+    try {
+      plainToken = await this.unwrapAndMigrateGeneralQrTokenIfNeeded(record);
+    } catch (err) {
+      console.warn(
+        `[AccessControl] No se pudo descifrar QR general (${record.id}) con las claves configuradas:`,
+        err instanceof Error ? err.message : err,
+      );
+      return null;
+    }
+
+    return {
+      id: record.id,
+      condominiumId: record.condominiumId,
+      condominiumName: condominium.name,
+      accessPointCode: record.accessPointCode,
+      accessPointName: record.accessPointName,
+      qrToken: plainToken,
+      isActive: record.isActive,
+      generatedAt: record.generatedAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+    };
+  }
+
+  async getOrCreateGeneralAccessQr(params?: {
+    actorUserId?: string | null;
+    forceRegenerate?: boolean;
+  }): Promise<GeneralAccessQrView> {
+    const condominium = await this.resolveActiveCondominium();
+    if (!condominium) {
+      throw new Error("No se encontró un condominio activo para gestionar el QR general.");
+    }
+
+    const existing = await prisma.generalAccessQr.findUnique({
+      where: {
+        condominiumId_accessPointCode: {
+          condominiumId: condominium.id,
+          accessPointCode: GENERAL_ACCESS_POINT.code,
+        },
+      },
+      select: {
+        id: true,
+        condominiumId: true,
+        accessPointCode: true,
+        accessPointName: true,
+        qrToken: true,
+        isActive: true,
+        generatedAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (existing && existing.isActive && !params?.forceRegenerate) {
+      try {
+        const plainToken = await this.unwrapAndMigrateGeneralQrTokenIfNeeded(existing);
+        return {
+          id: existing.id,
+          condominiumId: existing.condominiumId,
+          condominiumName: condominium.name,
+          accessPointCode: existing.accessPointCode,
+          accessPointName: existing.accessPointName,
+          qrToken: plainToken,
+          isActive: true,
+          generatedAt: existing.generatedAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        };
+      } catch (err) {
+        console.warn(
+          `[AccessControl] No se pudo descifrar QR general existente (${existing.id}) con las claves de este entorno:`,
+          err instanceof Error ? err.message : err,
+        );
+        return {
+          id: existing.id,
+          condominiumId: existing.condominiumId,
+          condominiumName: condominium.name,
+          accessPointCode: existing.accessPointCode,
+          accessPointName: existing.accessPointName,
+          qrToken: "",
+          isActive: false,
+          generatedAt: existing.generatedAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        };
+      }
+    }
+
+    const plainQrToken = generateGeneralAccessQrToken();
+    const encryptedQrToken = encryptQrTokenForStorage(plainQrToken);
+    const tokenHash = hashQrToken(plainQrToken);
+    const now = new Date();
+
+    const saved = await prisma.generalAccessQr.upsert({
+      where: {
+        condominiumId_accessPointCode: {
+          condominiumId: condominium.id,
+          accessPointCode: GENERAL_ACCESS_POINT.code,
+        },
+      },
+      create: {
+        condominiumId: condominium.id,
+        accessPointCode: GENERAL_ACCESS_POINT.code,
+        accessPointName: GENERAL_ACCESS_POINT.name,
+        qrToken: encryptedQrToken,
+        tokenHash,
+        isActive: true,
+        generatedAt: now,
+        generatedByUserId: params?.actorUserId ?? null,
+      },
+      update: {
+        accessPointName: GENERAL_ACCESS_POINT.name,
+        qrToken: encryptedQrToken,
+        tokenHash,
+        isActive: true,
+        generatedAt: now,
+        generatedByUserId: params?.actorUserId ?? null,
+      },
+      select: {
+        id: true,
+        condominiumId: true,
+        accessPointCode: true,
+        accessPointName: true,
+        isActive: true,
+        generatedAt: true,
+        updatedAt: true,
+      },
+    });
+
+    return {
+      id: saved.id,
+      condominiumId: saved.condominiumId,
+      condominiumName: condominium.name,
+      accessPointCode: saved.accessPointCode,
+      accessPointName: saved.accessPointName,
+      qrToken: plainQrToken,
+      isActive: saved.isActive,
+      generatedAt: saved.generatedAt.toISOString(),
+      updatedAt: saved.updatedAt.toISOString(),
+    };
+  }
+
+  /**
+   * Registra la entrada autónoma del usuario autenticado al escanear el QR general oficial de Val'Quirico.
+   * Nunca acepta un ID de persona distinto a la sesión autenticada.
+   */
+  async registerAutonomousGeneralQrEntry(params: {
+    rawQrToken: string;
+    authenticatedUserId: string;
+    clientAttemptId?: string | null;
+  }): Promise<RegisteredEntryConfirmation> {
+    const trimmedToken = params.rawQrToken?.trim() ?? "";
+    if (!isWellFormedGeneralQrToken(trimmedToken)) {
+      throw new Error(
+        "El código QR escaneado no corresponde al QR general oficial de acceso de Val'Quirico.",
+      );
+    }
+
+    const condominium = await this.resolveActiveCondominium();
+    if (!condominium) {
+      throw new Error("No se encontró un condominio activo configurado.");
+    }
+
+    const tokenHash = hashQrToken(trimmedToken);
+    const generalQr = await prisma.generalAccessQr.findUnique({
+      where: { tokenHash },
+      select: {
+        id: true,
+        condominiumId: true,
+        accessPointCode: true,
+        accessPointName: true,
+        isActive: true,
+      },
+    });
+
+    if (
+      !generalQr ||
+      !generalQr.isActive ||
+      generalQr.condominiumId !== condominium.id ||
+      generalQr.accessPointCode !== GENERAL_ACCESS_POINT.code
+    ) {
+      throw new Error(
+        "El código QR leído no es el QR general oficial vigente para el punto de acceso de Val'Quirico.",
+      );
+    }
+
+    const snapshot = await this.resolvePersonSnapshot(params.authenticatedUserId);
+    if (!snapshot) {
+      throw new Error("Tu cuenta no se encuentra activa en el directorio.");
+    }
+
+    if (snapshot.condominiumId !== generalQr.condominiumId) {
+      throw new Error("Tu cuenta no pertenece al condominio configurado para este punto de acceso.");
+    }
+
+    const scanNonce = deriveAutonomousScanNonce({
+      userId: snapshot.userId,
+      generalQrId: generalQr.id,
+      clientAttemptId: params.clientAttemptId,
+    });
+
+    // 1. Idempotencia exacta por nonce de intento
+    const existingByNonce = await prisma.accessEntryLog.findUnique({
+      where: { scanNonce },
+    });
+    if (existingByNonce) {
+      return {
+        entryId: existingByNonce.id,
+        enteredAt: existingByNonce.enteredAt.toISOString(),
+        personFullName: existingByNonce.personFullName,
+        personTypeLabel: existingByNonce.personTypeLabel,
+        registrationTypeLabel: existingByNonce.registrationTypeLabel,
+        apolfapSnapshot: existingByNonce.apolfapSnapshot,
+        guardFullName: existingByNonce.guardFullName,
+        accessMethod: existingByNonce.accessMethod,
+        accessPointLabel: existingByNonce.accessPointLabel,
+        wasDuplicatePrevented: true,
+      };
+    }
+
+    // 2. Ventana anti-rebote (30 segundos) para evitar múltiples registros accidentales del mismo usuario
+    const duplicateWindowStart = new Date(Date.now() - 30_000);
+    const recentDuplicate = await prisma.accessEntryLog.findFirst({
+      where: {
+        condominiumId: snapshot.condominiumId,
+        userId: snapshot.userId,
+        generalAccessQrId: generalQr.id,
+        enteredAt: { gte: duplicateWindowStart },
+      },
+      orderBy: { enteredAt: "desc" },
+    });
+
+    if (recentDuplicate) {
+      return {
+        entryId: recentDuplicate.id,
+        enteredAt: recentDuplicate.enteredAt.toISOString(),
+        personFullName: recentDuplicate.personFullName,
+        personTypeLabel: recentDuplicate.personTypeLabel,
+        registrationTypeLabel: recentDuplicate.registrationTypeLabel,
+        apolfapSnapshot: recentDuplicate.apolfapSnapshot,
+        guardFullName: recentDuplicate.guardFullName,
+        accessMethod: recentDuplicate.accessMethod,
+        accessPointLabel: recentDuplicate.accessPointLabel,
+        wasDuplicatePrevented: true,
+      };
+    }
+
+    const now = new Date();
+    try {
+      const created = await prisma.accessEntryLog.create({
+        data: {
+          condominiumId: snapshot.condominiumId,
+          userId: snapshot.userId,
+          qrCredentialId: null,
+          generalAccessQrId: generalQr.id,
+          guardUserId: snapshot.userId,
+          privateAreaId: snapshot.primaryPrivateAreaId,
+          enteredAt: now,
+          scanNonce,
+          personFullName: snapshot.fullName,
+          personTypeLabel: snapshot.personTypeLabel,
+          registrationTypeLabel: snapshot.registrationTypeLabel,
+          apolfapSnapshot: snapshot.apolfapLabel,
+          guardFullName: "Registro autónomo (QR general)",
+          accessMethod: ACCESS_METHODS.QR_GENERAL_AUTONOMO,
+          accessPointLabel: generalQr.accessPointName,
+        },
+      });
+
+      return {
+        entryId: created.id,
+        enteredAt: created.enteredAt.toISOString(),
+        personFullName: created.personFullName,
+        personTypeLabel: created.personTypeLabel,
+        registrationTypeLabel: created.registrationTypeLabel,
+        apolfapSnapshot: created.apolfapSnapshot,
+        guardFullName: created.guardFullName,
+        accessMethod: created.accessMethod,
+        accessPointLabel: created.accessPointLabel,
+        wasDuplicatePrevented: false,
+      };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const concurrent = await prisma.accessEntryLog.findUnique({
+          where: { scanNonce },
+        });
+        if (concurrent) {
+          return {
+            entryId: concurrent.id,
+            enteredAt: concurrent.enteredAt.toISOString(),
+            personFullName: concurrent.personFullName,
+            personTypeLabel: concurrent.personTypeLabel,
+            registrationTypeLabel: concurrent.registrationTypeLabel,
+            apolfapSnapshot: concurrent.apolfapSnapshot,
+            guardFullName: concurrent.guardFullName,
+            accessMethod: concurrent.accessMethod,
+            accessPointLabel: concurrent.accessPointLabel,
             wasDuplicatePrevented: true,
           };
         }
@@ -653,6 +1027,7 @@ export class PrismaAccessControlRepository {
           translate(lower(coalesce(e."personFullName", '')), ${PG_ACCENTED_CHARS}, ${PG_PLAIN_CHARS}) LIKE ${pattern} ESCAPE '\\'
           OR translate(lower(coalesce(e."apolfapSnapshot", '')), ${PG_ACCENTED_CHARS}, ${PG_PLAIN_CHARS}) LIKE ${pattern} ESCAPE '\\'
           OR translate(lower(coalesce(e."guardFullName", '')), ${PG_ACCENTED_CHARS}, ${PG_PLAIN_CHARS}) LIKE ${pattern} ESCAPE '\\'
+          OR translate(lower(coalesce(e."accessPointLabel", '')), ${PG_ACCENTED_CHARS}, ${PG_PLAIN_CHARS}) LIKE ${pattern} ESCAPE '\\'
         )`,
       );
     }
@@ -715,6 +1090,8 @@ export class PrismaAccessControlRepository {
               registrationTypeLabel: string;
               apolfapSnapshot: string;
               guardFullName: string;
+              accessMethod: string;
+              accessPointLabel: string;
             }>
           >(Prisma.sql`
             SELECT
@@ -724,7 +1101,9 @@ export class PrismaAccessControlRepository {
               e."personTypeLabel",
               e."registrationTypeLabel",
               e."apolfapSnapshot",
-              e."guardFullName"
+              e."guardFullName",
+              e."accessMethod",
+              e."accessPointLabel"
             FROM "AccessEntryLog" e
             WHERE ${whereSql}
             ORDER BY e."enteredAt" DESC, e."id" DESC
@@ -747,6 +1126,8 @@ export class PrismaAccessControlRepository {
         registrationTypeLabel: r.registrationTypeLabel,
         apolfapSnapshot: r.apolfapSnapshot,
         guardFullName: r.guardFullName,
+        accessMethod: r.accessMethod,
+        accessPointLabel: r.accessPointLabel,
       })),
       pagination: {
         page,

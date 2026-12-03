@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
 const QR_TOKEN_PREFIX = "IVQ1.";
+const GENERAL_QR_TOKEN_PREFIX = "IVQG1.";
 const ENCRYPTED_QR_PREFIX = "enc1.";
 const SCAN_CONFIRM_PURPOSE = "qr-entry-1";
 const SCAN_CONFIRM_TTL_SECONDS = 60 * 5; // 5 minutos para confirmar la lectura
@@ -76,7 +77,7 @@ export interface DecryptedQrTokenResult {
  */
 export function decryptStoredQrTokenWithMetadata(storedValue: string): DecryptedQrTokenResult {
   const trimmed = storedValue.trim();
-  if (trimmed.startsWith(QR_TOKEN_PREFIX)) {
+  if (trimmed.startsWith(QR_TOKEN_PREFIX) || trimmed.startsWith(GENERAL_QR_TOKEN_PREFIX)) {
     return { plainToken: trimmed, needsReencryption: true };
   }
   if (!trimmed.startsWith(ENCRYPTED_QR_PREFIX)) {
@@ -133,6 +134,41 @@ export function isWellFormedQrToken(raw: string | null | undefined): boolean {
   if (!raw || typeof raw !== "string") return false;
   const trimmed = raw.trim();
   return /^IVQ1\.[A-Za-z0-9_-]{32,64}$/.test(trimmed);
+}
+
+/**
+ * Genera un token opaco de alta entropía (192 bits) exclusivo para el QR general de acceso.
+ * Prefijo `IVQG1.` distinto al QR personal (`IVQ1.`), sin datos personales ni URLs manipulables.
+ */
+export function generateGeneralAccessQrToken(): string {
+  const randomPart = crypto.randomBytes(24).toString("base64url");
+  return `${GENERAL_QR_TOKEN_PREFIX}${randomPart}`;
+}
+
+export function isWellFormedGeneralQrToken(raw: string | null | undefined): boolean {
+  if (!raw || typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  return /^IVQG1\.[A-Za-z0-9_-]{32,64}$/.test(trimmed);
+}
+
+/**
+ * Deriva un nonce determinista por intento de escaneo autónomo para garantizar idempotencia
+ * ante reintentos de red o eventos duplicados de cámara.
+ */
+export function deriveAutonomousScanNonce(params: {
+  userId: string;
+  generalQrId: string;
+  clientAttemptId?: string | null;
+}): string {
+  const trimmedAttempt = params.clientAttemptId?.trim() ?? "";
+  if (trimmedAttempt.length >= 8 && trimmedAttempt.length <= 128) {
+    const digest = crypto
+      .createHash("sha256")
+      .update(`auto-entry-v1:${params.userId}:${params.generalQrId}:${trimmedAttempt}`)
+      .digest("hex");
+    return `auto_${digest.slice(0, 40)}`;
+  }
+  return `auto_${crypto.randomUUID()}`;
 }
 
 export interface ScanConfirmationTokenPayload {

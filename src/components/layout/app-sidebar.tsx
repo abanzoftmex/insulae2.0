@@ -167,7 +167,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Seguridad",
     glyph: ShieldCheck,
     items: [
-      { label: "Guardias", href: "/guardias", icon: QrCode, requiredModule: "Guardias" },
+      { label: "Acceso QR", href: "/guardias", icon: QrCode, requiredModule: "Guardias" },
       { label: "Accesos", href: "/entradas-y-salidas", icon: ClipboardList, requiredModule: "Entradas y salidas" },
       { label: "Cambiar contraseña", href: "/cambio-contrasena", icon: KeyRound },
       { label: "Roles", href: "/listado-roles", icon: UsersRound, requiredModule: "Roles" },
@@ -446,7 +446,16 @@ function SidebarSections() {
   const sections = useMemo(() => {
     return NAV_SECTIONS.map((section) => {
       const items = section.items.flatMap<{ item: NavItem; subs: NavSubItem[] }>((item) => {
-        if (item.requiredModule && !permissions[item.requiredModule]?.canRead) return [];
+        const canSeeDirectoryViaEntradaQr =
+          item.requiredModule === "Directorio" &&
+          Boolean(permissions["ENTRADA QR"]?.canRead || permissions["ENTRADA QR"]?.canCreate);
+        if (
+          item.requiredModule &&
+          !permissions[item.requiredModule]?.canRead &&
+          !canSeeDirectoryViaEntradaQr
+        ) {
+          return [];
+        }
         const subs = (item.items ?? []).filter(
           (sub) => !sub.requiredModule || permissions[sub.requiredModule]?.canRead
         );

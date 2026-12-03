@@ -150,7 +150,7 @@ export function PersonQrCard({
       <div className="px-5 py-4 border-b border-line bg-canvas/30 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-extrabold uppercase tracking-widest text-brand-deep flex items-center gap-2">
           <QrCode className="w-4 h-4 text-brand" />
-          Identificación QR de Acceso
+          Credencial QR Personal (Identificación)
         </p>
         {isActiveQr ? (
           <Badge
@@ -221,10 +221,11 @@ export function PersonQrCard({
                   Código QR único de identificación
                 </h4>
                 <p className="text-xs text-ink-soft leading-relaxed">
-                  Este código contiene únicamente un identificador criptográfico opaco. No
-                  incluye nombre, correo, teléfono ni APOL/FAPA dentro de la imagen; los
-                  datos son verificados en tiempo real por el personal de vigilancia
-                  autorizado.
+                  Credencial criptográfica opaca conservada para identificación interna.
+                  Para registrar tu entrada a Val&apos;Quirico utiliza la opción{" "}
+                  <strong>Escanear QR de acceso</strong> (disponible con permiso{" "}
+                  <strong>ENTRADA QR</strong>) apuntando al QR general oficial colocado en
+                  la entrada.
                 </p>
               </div>
 
@@ -234,7 +235,7 @@ export function PersonQrCard({
                     Estado de credencial
                   </span>
                   <span className="mt-1 inline-flex items-center gap-1.5 font-bold text-emerald-700">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Vigente para control de entradas
+                    <ShieldCheck className="w-3.5 h-3.5" /> Credencial personal activa
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-canvas/50 border border-line/70">

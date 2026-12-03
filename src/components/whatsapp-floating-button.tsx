@@ -21,7 +21,8 @@ export function WhatsAppFloatingButton() {
 
   if (
     normalizedPath.endsWith("/imprimir") ||
-    normalizedPath === "/gobernanza/convocatorias"
+    normalizedPath === "/gobernanza/convocatorias" ||
+    normalizedPath === "/pantalla-qr"
   ) {
     return null;
   }
