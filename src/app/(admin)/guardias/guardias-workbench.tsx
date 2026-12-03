@@ -139,6 +139,7 @@ export function GuardiasWorkbench({
   const formattedGeneratedAt = new Date(qr.generatedAt).toLocaleString("es-MX", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "America/Mexico_City",
   });
 
   return (

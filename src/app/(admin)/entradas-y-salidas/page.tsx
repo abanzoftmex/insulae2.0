@@ -284,6 +284,7 @@ export default async function EntradasYSalidasPage(props: PageProps) {
                         {row.enteredAt.toLocaleString("es-MX", {
                           dateStyle: "medium",
                           timeStyle: "medium",
+                          timeZone: "America/Mexico_City",
                         })}
                       </span>
                     </td>

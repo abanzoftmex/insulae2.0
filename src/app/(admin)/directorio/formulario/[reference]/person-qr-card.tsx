@@ -139,6 +139,7 @@ export function PersonQrCard({
     ? new Date(credential.generatedAt).toLocaleString("es-MX", {
         dateStyle: "medium",
         timeStyle: "short",
+        timeZone: "America/Mexico_City",
       })
     : null;
 

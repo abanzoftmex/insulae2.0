@@ -357,6 +357,7 @@ export function AccessQrScannerCard({ personName }: AccessQrScannerCardProps) {
                   {new Date(entry.enteredAt).toLocaleString("es-MX", {
                     dateStyle: "medium",
                     timeStyle: "medium",
+                    timeZone: "America/Mexico_City",
                   })}
                 </p>
               </div>
