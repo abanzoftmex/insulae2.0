@@ -15,6 +15,7 @@ import {
   Smartphone,
   FileImage,
   Tablet,
+  Camera,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,16 +24,24 @@ import { cn } from "@/shared/utils/cn";
 import type { GeneralAccessQrView } from "@/modules/access-control";
 import { regenerateGeneralAccessQrAction } from "./actions";
 import { generateOfficialQrPosterPngDataUrl } from "./poster-generator";
+import { GuardPersonalQrScanner } from "./guard-personal-qr-scanner";
+
+type GuardiasTab = "scanner" | "general-qr";
 
 interface GuardiasWorkbenchProps {
   initialQr: GeneralAccessQrView;
+  guardName: string;
+  canRegisterEntry: boolean;
   canManageQr: boolean;
 }
 
 export function GuardiasWorkbench({
   initialQr,
+  guardName,
+  canRegisterEntry,
   canManageQr,
 }: GuardiasWorkbenchProps) {
+  const [activeTab, setActiveTab] = useState<GuardiasTab>("scanner");
   const [qr, setQr] = useState<GeneralAccessQrView>(initialQr);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [isDownloadingPoster, setIsDownloadingPoster] = useState(false);
@@ -144,7 +153,53 @@ export function GuardiasWorkbench({
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      {feedback && (
+      {/* Selector de modalidad operativa (oculto al imprimir) */}
+      <div
+        role="tablist"
+        aria-label="Modalidades de control de acceso QR"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-1.5 rounded-2xl bg-canvas border border-line/80 shadow-xs print:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "scanner"}
+          onClick={() => setActiveTab("scanner")}
+          className={cn(
+            "flex items-center justify-center gap-2.5 h-12 px-4 rounded-xl text-xs font-extrabold uppercase tracking-widest transition-all",
+            activeTab === "scanner"
+              ? "bg-brand text-white shadow-md"
+              : "text-ink-soft hover:text-ink hover:bg-white/70",
+          )}
+        >
+          <Camera className="h-4 w-4 shrink-0" />
+          Escáner de Guardia (QR Personal)
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "general-qr"}
+          onClick={() => setActiveTab("general-qr")}
+          className={cn(
+            "flex items-center justify-center gap-2.5 h-12 px-4 rounded-xl text-xs font-extrabold uppercase tracking-widest transition-all",
+            activeTab === "general-qr"
+              ? "bg-brand text-white shadow-md"
+              : "text-ink-soft hover:text-ink hover:bg-white/70",
+          )}
+        >
+          <QrCode className="h-4 w-4 shrink-0" />
+          QR General de Val&apos;Quirico
+        </button>
+      </div>
+
+      {activeTab === "scanner" ? (
+        <GuardPersonalQrScanner
+          guardName={guardName}
+          canRegisterEntry={canRegisterEntry}
+        />
+      ) : (
+        <>
+          {feedback && (
         <div
           className={cn(
             "flex items-center gap-2.5 p-3.5 rounded-xl border text-xs font-bold uppercase tracking-tight print:hidden",
@@ -347,6 +402,8 @@ export function GuardiasWorkbench({
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }

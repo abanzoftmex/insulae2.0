@@ -12,9 +12,9 @@ import { PageBackBadge } from "@/components/ui/page-back-badge";
 import { GuardiasWorkbench } from "./guardias-workbench";
 
 export const metadata: Metadata = {
-  title: "Guardias · QR General de Acceso | Insulae 2.0",
+  title: "Guardias · Control de Acceso QR | Insulae 2.0",
   description:
-    "Administración y visualización del código QR general oficial de acceso para Val'Quirico.",
+    "Escáner de QR personal para guardias y administración del código QR general oficial de acceso de Val'Quirico.",
 };
 
 export const dynamic = "force-dynamic";
@@ -26,7 +26,9 @@ export default async function GuardiasPage() {
     getUserPermissions(),
   ]);
 
+  const canRegisterEntry = hasPermission(permissions, MODULES.GUARDIAS, "canCreate");
   const canManageQr = hasPermission(permissions, MODULES.GUARDIAS, "canUpdate");
+  const guardName = session?.name?.trim() || "Guardia en turno";
   const generalQr = await accessControlRepository.getOrCreateGeneralAccessQr({
     actorUserId: session?.userId ?? null,
   });
@@ -38,24 +40,28 @@ export default async function GuardiasPage() {
           <PageBackBadge className="mt-1.5 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold text-brand tracking-tighter uppercase">
-              Guardias · QR General de Acceso
+              Guardias · Control de Acceso QR
             </h1>
             <Badge
               variant="brand"
               className="w-fit rounded-full px-4 py-1.5 text-[10px] tracking-widest"
             >
-              Acceso Oficial Val&apos;Quirico
+              Acceso Asistido y QR General Val&apos;Quirico
             </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
-              Código QR general único para instalar en la entrada de Val&apos;Quirico. Los
-              usuarios autorizados con permiso ENTRADA QR lo escanean desde su propio
-              dispositivo para registrar su acceso.
+              Escanea el QR personal de residentes o visitantes para registrar su entrada,
+              o administra el QR general oficial, su cartel PNG y la pantalla para tablet.
             </p>
           </div>
         </div>
       </div>
 
-      <GuardiasWorkbench initialQr={generalQr} canManageQr={canManageQr} />
+      <GuardiasWorkbench
+        initialQr={generalQr}
+        guardName={guardName}
+        canRegisterEntry={canRegisterEntry}
+        canManageQr={canManageQr}
+      />
     </div>
   );
 }

@@ -32,6 +32,7 @@ export interface DirectoryQrCredentialView {
 
 export interface ScannedPersonSnapshot {
   fullName: string;
+  directoryRefLabel?: string | null;
   personTypeLabel: string;
   registrationTypeLabel: string;
   apolfapLabel: string;

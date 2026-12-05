@@ -222,11 +222,11 @@ export function PersonQrCard({
                   Código QR único de identificación
                 </h4>
                 <p className="text-xs text-ink-soft leading-relaxed">
-                  Credencial criptográfica opaca conservada para identificación interna.
-                  Para registrar tu entrada a Val&apos;Quirico utiliza la opción{" "}
-                  <strong>Escanear QR de acceso</strong> (disponible con permiso{" "}
-                  <strong>ENTRADA QR</strong>) apuntando al QR general oficial colocado en
-                  la entrada.
+                  Credencial criptográfica opaca personal sin datos sensibles en la imagen.
+                  Puedes presentarla al personal de vigilancia para que registre tu entrada
+                  asistida, o bien utilizar la opción{" "}
+                  <strong>Escanear QR de acceso</strong> (con permiso{" "}
+                  <strong>ENTRADA QR</strong>) sobre el QR general oficial en la entrada.
                 </p>
               </div>
 

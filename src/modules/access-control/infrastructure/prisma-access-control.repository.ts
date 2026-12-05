@@ -84,6 +84,7 @@ interface ResolvedDirectoryPersonSnapshot {
   userId: string;
   condominiumId: string;
   fullName: string;
+  directoryRefLabel: string | null;
   personTypeLabel: string;
   registrationTypeLabel: string;
   apolfapLabel: string;
@@ -303,6 +304,7 @@ export class PrismaAccessControlRepository {
         personalPhone: true,
         businessPhone: true,
         apolfap: true,
+        idVq: true,
         registrationTypeCode: true,
         registrationTypeDesc: true,
         parent: {
@@ -435,6 +437,7 @@ export class PrismaAccessControlRepository {
       userId: user.id,
       condominiumId: user.condominiumId,
       fullName,
+      directoryRefLabel: (user.idVq ?? "").trim() || null,
       personTypeLabel,
       registrationTypeLabel,
       apolfapLabel,
@@ -448,6 +451,12 @@ export class PrismaAccessControlRepository {
     rawQrToken: string;
     guardUserId: string;
   }): Promise<ScannedPersonSnapshot> {
+    if (isWellFormedGeneralQrToken(params.rawQrToken)) {
+      throw new Error(
+        "Este código corresponde al QR general de acceso. Para el escáner de guardias debes escanear el QR personal del usuario.",
+      );
+    }
+
     if (!isWellFormedQrToken(params.rawQrToken)) {
       throw new Error("El código QR leído no tiene un formato válido del sistema Insulae.");
     }
@@ -486,6 +495,7 @@ export class PrismaAccessControlRepository {
 
     return {
       fullName: snapshot.fullName,
+      directoryRefLabel: snapshot.directoryRefLabel,
       personTypeLabel: snapshot.personTypeLabel,
       registrationTypeLabel: snapshot.registrationTypeLabel,
       apolfapLabel: snapshot.apolfapLabel,

@@ -322,18 +322,31 @@ export default async function EntradasYSalidasPage(props: PageProps) {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       {row.accessMethod === ACCESS_METHODS.QR_GENERAL_AUTONOMO ? (
-                        <Badge
-                          variant="success"
-                          className="rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-widest inline-flex items-center gap-1"
-                        >
-                          <QrCode className="h-3 w-3" />
-                          QR general / autónomo
-                        </Badge>
+                        <div className="flex flex-col gap-1">
+                          <Badge
+                            variant="success"
+                            className="w-fit rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-widest inline-flex items-center gap-1"
+                          >
+                            <QrCode className="h-3 w-3" />
+                            QR general / autónomo
+                          </Badge>
+                          <span className="text-[11px] font-medium text-ink-soft">
+                            Registro propio ({row.personFullName})
+                          </span>
+                        </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                          <ShieldCheck className="h-3.5 w-3.5 text-brand shrink-0" />
-                          {row.guardFullName}
-                        </span>
+                        <div className="flex flex-col gap-1">
+                          <Badge
+                            variant="outline"
+                            className="w-fit rounded-full px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-widest border-brand/30 text-brand bg-brand/5 inline-flex items-center gap-1"
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            QR personal / guardia
+                          </Badge>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                            Guardia: {row.guardFullName}
+                          </span>
+                        </div>
                       )}
                     </td>
                   </tr>
