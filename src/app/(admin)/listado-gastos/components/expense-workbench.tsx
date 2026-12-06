@@ -105,6 +105,8 @@ export function ExpenseWorkbench({
   const [formReference, setFormReference] = useState("");
   const [formBudgetConceptId, setFormBudgetConceptId] = useState("");
   const [formProjectName, setFormProjectName] = useState("");
+  const [formIsFixedAsset, setFormIsFixedAsset] = useState(false);
+  const [formInventoryNumber, setFormInventoryNumber] = useState("");
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -116,7 +118,8 @@ export function ExpenseWorkbench({
         e.reference || "",
         e.budgetConceptName || "",
         e.projectName || "",
-        e.notes || ""
+        e.notes || "",
+        e.inventoryNumber || ""
       ].some(f => f.toLowerCase().includes(term));
       return bySearch;
     });
@@ -134,6 +137,8 @@ export function ExpenseWorkbench({
     setFormReference("");
     setFormBudgetConceptId("");
     setFormProjectName("");
+    setFormIsFixedAsset(false);
+    setFormInventoryNumber("");
     setReceiptUrl(null);
     setIsModalOpen(true);
   };
@@ -141,13 +146,15 @@ export function ExpenseWorkbench({
   const openEditModal = (expense: ExpenseRecord) => {
     setEditingId(expense.id);
     setFormDate(new Date(expense.date).toISOString().split("T")[0]);
-    setFormConcept(expense.concept);
+    setFormConcept(expense.concept || "");
     setFormAmount(String(expense.amount));
     setFormMethod(expense.paymentMethod || "CASH");
     setFormNotes(expense.notes || "");
     setFormReference(expense.reference || "");
     setFormBudgetConceptId(expense.budgetConceptId || "");
     setFormProjectName(expense.projectName || "");
+    setFormIsFixedAsset(Boolean(expense.isFixedAsset));
+    setFormInventoryNumber(expense.isFixedAsset ? (expense.inventoryNumber || "") : "");
     setReceiptUrl(expense.receiptUrl || null);
     setIsModalOpen(true);
   };
@@ -156,14 +163,16 @@ export function ExpenseWorkbench({
     startTransition(async () => {
       const payload = {
         date: formDate,
-        concept: formConcept,
+        concept: formConcept.trim(),
         amount: parseFloat(formAmount),
         paymentMethod: formMethod,
         reference: formReference.trim() || undefined,
         notes: formNotes || undefined,
         budgetConceptId: formBudgetConceptId || undefined,
         projectName: formProjectName || undefined,
-        receiptUrl: receiptUrl || undefined
+        receiptUrl: receiptUrl || undefined,
+        isFixedAsset: formIsFixedAsset,
+        inventoryNumber: formIsFixedAsset ? (formInventoryNumber.trim() || null) : null,
       };
 
       const res = editingId
@@ -225,10 +234,30 @@ export function ExpenseWorkbench({
       accessorKey: "amount",
       align: "right",
       cell: (row) => (
-        <span className="text-[13px] font-bold text-danger tabular-nums">
+        <span className="text-[13px] font-bold text-danger tabular-nums whitespace-nowrap">
           {new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(row.amount)}
         </span>
       )
+    },
+    {
+      header: "Descripción",
+      accessorKey: "concept",
+      cell: (row) => {
+        const description = row.concept?.trim();
+        if (!description) {
+          return <span className="text-[11px] text-ink-soft/40 font-bold uppercase">—</span>;
+        }
+        return (
+          <div className="min-w-[160px] max-w-[260px]">
+            <p
+              className="text-[12px] font-medium text-ink/90 leading-snug line-clamp-2 break-words"
+              title={description}
+            >
+              {description}
+            </p>
+          </div>
+        );
+      }
     },
     {
       header: "Fecha",
@@ -278,6 +307,46 @@ export function ExpenseWorkbench({
           )}
         </div>
       )
+    },
+    {
+      header: "¿Es un activo fijo?",
+      accessorKey: "isFixedAsset",
+      align: "center",
+      cell: (row) => (
+        <Badge
+          variant={row.isFixedAsset ? "success" : "outline"}
+          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wider whitespace-nowrap"
+        >
+          {row.isFixedAsset ? "Sí" : "No"}
+        </Badge>
+      )
+    },
+    {
+      header: "No. inventario",
+      accessorKey: "inventoryNumber",
+      align: "center",
+      cell: (row) => {
+        if (!row.isFixedAsset) {
+          return <span className="text-[12px] font-bold text-ink-soft/45">-</span>;
+        }
+        const inv = row.inventoryNumber?.trim();
+        if (!inv) {
+          return (
+            <Badge
+              variant="warning"
+              className="rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wider whitespace-nowrap"
+              title="Activo fijo sin número de inventario asignado"
+            >
+              Pendiente
+            </Badge>
+          );
+        }
+        return (
+          <span className="inline-block font-mono text-[12px] font-bold text-ink bg-canvas px-2 py-0.5 rounded border border-line/70 whitespace-nowrap">
+            {inv}
+          </span>
+        );
+      }
     }
   ];
 
@@ -332,7 +401,7 @@ export function ExpenseWorkbench({
           <>
             <Button variant="ghost" onClick={() => setIsModalOpen(false)} className="h-8 text-[10px] font-bold uppercase">Cancelar</Button>
             <Button
-              disabled={isPending || !formConcept || !formAmount}
+              disabled={isPending || !formConcept.trim() || !formAmount}
               onClick={handleSave}
               className="h-8 px-6 text-[10px] font-bold uppercase"
             >
@@ -373,8 +442,50 @@ export function ExpenseWorkbench({
             </select>
           </div>
 
-          <Textarea label="Concepto / Descripción" value={formConcept} onChange={(e) => setFormConcept(e.target.value)} className="min-h-15" />
+          <Textarea
+            label="Descripción"
+            placeholder="Describe el detalle o motivo del egreso..."
+            value={formConcept}
+            onChange={(e) => setFormConcept(e.target.value)}
+            className="min-h-15"
+          />
           <Input label="Notas Internas" value={formNotes} onChange={(e) => setFormNotes(e.target.value)} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-line/50">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-ink-soft/70 leading-none">
+                ¿Es un activo fijo?
+              </label>
+              <select
+                value={formIsFixedAsset ? "SI" : "NO"}
+                onChange={(e) => {
+                  const isAsset = e.target.value === "SI";
+                  setFormIsFixedAsset(isAsset);
+                  if (!isAsset) {
+                    setFormInventoryNumber("");
+                  }
+                }}
+                className="h-9 w-full rounded-md border border-line bg-card px-3 text-[13px] font-medium focus:ring-2 focus:ring-brand-accent/30 outline-none appearance-none"
+              >
+                <option value="NO">No</option>
+                <option value="SI">Sí</option>
+              </select>
+            </div>
+
+            {formIsFixedAsset && (
+              <div className="space-y-1">
+                <Input
+                  label="No. inventario"
+                  placeholder="Automático (1, 2, 3...)"
+                  value={formInventoryNumber}
+                  onChange={(e) => setFormInventoryNumber(e.target.value)}
+                />
+                <p className="text-[10px] text-ink-soft/75">
+                  Si se deja vacío, se genera automáticamente el siguiente consecutivo.
+                </p>
+              </div>
+            )}
+          </div>
 
           <div className="pt-2 border-t border-line/50 space-y-2">
             <Input

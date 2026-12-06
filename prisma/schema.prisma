@@ -66,6 +66,9 @@ model Condominium {
   userQrCredentials            UserQrCredential[]
   generalAccessQrs             GeneralAccessQr[]
   accessEntryLogs              AccessEntryLog[]
+  warehouseItems               WarehouseItem[]
+  warehouseMovements           WarehouseMovement[]
+  warehouseSequences           WarehouseSequence[]
 }
 
 model User {
@@ -775,6 +778,9 @@ model Expense {
   projectName           String?
   paymentMethod         PaymentMethod?
   notes                 String?
+  isFixedAsset          Boolean               @default(false)
+  inventoryNumber       String?
+  warehouseItem         WarehouseItem?
   budgetConcept         BudgetExpenseConcept? @relation(fields: [budgetConceptId], references: [id])
   condominium           Condominium           @relation(fields: [condominiumId], references: [id])
 
@@ -1535,3 +1541,68 @@ model AccessEntryLog {
   @@index([generalAccessQrId])
 }
 
+enum WarehouseMovementType {
+  ENTRADA
+  SALIDA
+  BAJA
+}
+
+model WarehouseSequence {
+  id            String      @id @default(uuid())
+  condominiumId String
+  prefix        String
+  lastNumber    Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+  condominium   Condominium @relation(fields: [condominiumId], references: [id])
+
+  @@unique([condominiumId, prefix])
+}
+
+model WarehouseItem {
+  id              String              @id @default(uuid())
+  condominiumId   String
+  expenseId       String              @unique
+  sku             String
+  supplier        String?
+  entryDate       DateTime?
+  requestedBy     String?
+  quantity        Int                 @default(1)
+  unit            String              @default("Pieza")
+  minStock        Int                 @default(0)
+  depreciation    Decimal             @default(0) @db.Decimal(5, 4)
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  condominium     Condominium         @relation(fields: [condominiumId], references: [id])
+  expense         Expense             @relation(fields: [expenseId], references: [id])
+  movements       WarehouseMovement[]
+
+  @@unique([condominiumId, sku])
+  @@index([condominiumId, isActive])
+}
+
+model WarehouseMovement {
+  id              String                @id @default(uuid())
+  condominiumId   String
+  warehouseItemId String
+  folio           String
+  type            WarehouseMovementType
+  date            DateTime
+  areaOrProject   String?
+  responsible     String?
+  goodQty         Int                   @default(0)
+  regularQty      Int                   @default(0)
+  lostQty         Int                   @default(0)
+  damagedQty      Int                   @default(0)
+  totalQty        Int                   @default(0)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime              @default(now())
+  condominium     Condominium           @relation(fields: [condominiumId], references: [id])
+  warehouseItem   WarehouseItem         @relation(fields: [warehouseItemId], references: [id])
+
+  @@unique([condominiumId, folio])
+  @@index([condominiumId, date(sort: Desc)])
+  @@index([warehouseItemId, type])
+  @@index([condominiumId, responsible])
+}

@@ -30,10 +30,13 @@ export async function createExpenseAction(input: {
   receiptUrl?: string;
   projectName?: string;
   budgetConceptId?: string;
+  isFixedAsset?: boolean;
+  inventoryNumber?: string | null;
 }) {
   try {
     await assertPermission(MODULES.GASTOS, "canCreate");
     const condoId = await getCondominiumId();
+    const isFixedAsset = Boolean(input.isFixedAsset);
     const saveInput: SaveExpenseInput = {
       date: new Date(input.date),
       concept: input.concept,
@@ -44,9 +47,12 @@ export async function createExpenseAction(input: {
       receiptUrl: input.receiptUrl || null,
       projectName: input.projectName || null,
       budgetConceptId: input.budgetConceptId || null,
+      isFixedAsset,
+      inventoryNumber: isFixedAsset ? (input.inventoryNumber?.trim() || null) : null,
     };
     const result = await createExpenseUseCase.execute(condoId, saveInput);
     revalidatePath("/listado-gastos");
+    revalidatePath("/listado-gastos/almacen");
     revalidatePath("/resumen-financiero");
     return { success: true, data: result };
   } catch (err: any) {
@@ -66,6 +72,8 @@ export async function updateExpenseAction(
     receiptUrl?: string;
     projectName?: string;
     budgetConceptId?: string;
+    isFixedAsset?: boolean;
+    inventoryNumber?: string | null;
   },
 ) {
   try {
@@ -87,6 +95,7 @@ export async function updateExpenseAction(
       }
     }
 
+    const isFixedAsset = Boolean(input.isFixedAsset);
     const saveInput: SaveExpenseInput = {
       date: new Date(input.date),
       concept: input.concept,
@@ -97,9 +106,12 @@ export async function updateExpenseAction(
       receiptUrl: input.receiptUrl || null,
       projectName: input.projectName || null,
       budgetConceptId: input.budgetConceptId || null,
+      isFixedAsset,
+      inventoryNumber: isFixedAsset ? (input.inventoryNumber?.trim() || null) : null,
     };
     const result = await updateExpenseUseCase.execute(id, saveInput);
     revalidatePath("/listado-gastos");
+    revalidatePath("/listado-gastos/almacen");
     revalidatePath("/resumen-financiero");
     return { success: true, data: result };
   } catch (err: any) {
@@ -112,6 +124,7 @@ export async function deleteExpenseAction(id: string) {
     await assertPermission(MODULES.GASTOS, "canDelete");
     await deleteExpenseUseCase.execute(id);
     revalidatePath("/listado-gastos");
+    revalidatePath("/listado-gastos/almacen");
     revalidatePath("/resumen-financiero");
     return { success: true };
   } catch (err: any) {

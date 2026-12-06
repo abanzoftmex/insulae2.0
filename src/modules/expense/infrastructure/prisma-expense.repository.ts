@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../../shared/infrastructure/db/prisma";
+import { syncExpenseToWarehouseInTx } from "../../warehouse/infrastructure/prisma-warehouse.repository";
 import {
   ExpenseRepository,
   ExpenseListFilter,
@@ -30,6 +31,8 @@ function mapToRecord(row: PrismaExpenseWithIncludes): ExpenseRecord {
     notes: row.notes,
     receiptUrl: row.receiptUrl ?? null,
     projectName: row.projectName ?? row.legacyProjectName, // Fallback to legacy project
+    isFixedAsset: row.isFixedAsset,
+    inventoryNumber: row.inventoryNumber ?? null,
     isActive: row.isActive,
     budgetConceptId: row.budgetConceptId,
     budgetConceptName: row.budgetConcept?.name ?? null,
@@ -56,6 +59,7 @@ export class PrismaExpenseRepository implements ExpenseRepository {
         { projectName: { contains: term, mode: "insensitive" } },
         { legacyProjectName: { contains: term, mode: "insensitive" } },
         { notes: { contains: term, mode: "insensitive" } },
+        { inventoryNumber: { contains: term, mode: "insensitive" } },
       ];
 
       if (isNumeric) {
@@ -111,46 +115,143 @@ export class PrismaExpenseRepository implements ExpenseRepository {
   }
 
   async create(condominiumId: string, input: SaveExpenseInput): Promise<ExpenseRecord> {
-    const row = await prisma.expense.create({
-      data: {
+    const isFixedAsset = Boolean(input.isFixedAsset);
+    const providedInventory = input.inventoryNumber?.trim() || null;
+
+    const row = await prisma.$transaction(async (tx) => {
+      let inventoryNumber: string | null = null;
+      if (isFixedAsset) {
+        inventoryNumber = providedInventory ?? (await this.computeNextInventoryNumber(tx, condominiumId));
+      }
+
+      const created = await tx.expense.create({
+        data: {
+          condominiumId,
+          date: input.date,
+          concept: input.concept,
+          amount: input.amount,
+          paymentMethod: input.paymentMethod as any,
+          reference: input.reference ?? null,
+          notes: input.notes ?? null,
+          receiptUrl: input.receiptUrl ?? null,
+          projectName: input.projectName ?? null,
+          budgetConceptId: input.budgetConceptId ?? null,
+          isFixedAsset,
+          inventoryNumber,
+        },
+        include: expenseIncludes,
+      });
+
+      await syncExpenseToWarehouseInTx(tx, {
         condominiumId,
-        date: input.date,
-        concept: input.concept,
-        amount: input.amount,
-        paymentMethod: input.paymentMethod as any,
-        reference: input.reference ?? null,
-        notes: input.notes ?? null,
-        receiptUrl: input.receiptUrl ?? null,
-        projectName: input.projectName ?? null,
-        budgetConceptId: input.budgetConceptId ?? null,
-      },
-      include: expenseIncludes,
+        expenseId: created.id,
+        isFixedAsset,
+        entryDate: created.date,
+      });
+
+      return created;
     });
+
     return mapToRecord(row);
   }
 
   async update(id: string, input: SaveExpenseInput): Promise<ExpenseRecord> {
-    const row = await prisma.expense.update({
-      where: { id },
-      data: {
-        date: input.date,
-        concept: input.concept,
-        amount: input.amount,
-        paymentMethod: input.paymentMethod as any,
-        reference: input.reference ?? null,
-        notes: input.notes ?? null,
-        receiptUrl: input.receiptUrl ?? null,
-        projectName: input.projectName ?? null,
-        budgetConceptId: input.budgetConceptId ?? null,
-      },
-      include: expenseIncludes,
+    const isFixedAsset = Boolean(input.isFixedAsset);
+    const providedInventory = input.inventoryNumber?.trim() || null;
+
+    const row = await prisma.$transaction(async (tx) => {
+      const current = await tx.expense.findUnique({
+        where: { id },
+        select: { condominiumId: true, inventoryNumber: true },
+      });
+
+      let inventoryNumber: string | null = null;
+      if (isFixedAsset) {
+        inventoryNumber =
+          providedInventory ??
+          current?.inventoryNumber?.trim() ??
+          (current ? await this.computeNextInventoryNumber(tx, current.condominiumId) : "1");
+      }
+
+      const updated = await tx.expense.update({
+        where: { id },
+        data: {
+          date: input.date,
+          concept: input.concept,
+          amount: input.amount,
+          paymentMethod: input.paymentMethod as any,
+          reference: input.reference ?? null,
+          notes: input.notes ?? null,
+          receiptUrl: input.receiptUrl ?? null,
+          projectName: input.projectName ?? null,
+          budgetConceptId: input.budgetConceptId ?? null,
+          isFixedAsset,
+          inventoryNumber,
+        },
+        include: expenseIncludes,
+      });
+
+      await syncExpenseToWarehouseInTx(tx, {
+        condominiumId: updated.condominiumId,
+        expenseId: updated.id,
+        isFixedAsset,
+        entryDate: updated.date,
+      });
+
+      return updated;
     });
+
     return mapToRecord(row);
   }
 
+  private async computeNextInventoryNumber(
+    tx: Prisma.TransactionClient,
+    condominiumId: string,
+  ): Promise<string> {
+    const rows = await tx.expense.findMany({
+      where: {
+        condominiumId,
+        isFixedAsset: true,
+        inventoryNumber: { not: null },
+      },
+      select: { inventoryNumber: true },
+    });
+
+    let maxNum = 0;
+    for (const r of rows) {
+      const val = r.inventoryNumber?.trim();
+      if (val && /^\d+$/.test(val)) {
+        const parsed = Number.parseInt(val, 10);
+        if (parsed > maxNum) {
+          maxNum = parsed;
+        }
+      }
+    }
+
+    return String(maxNum + 1);
+  }
+
   async hardDelete(id: string): Promise<void> {
-    await prisma.expense.delete({
-      where: { id },
+    await prisma.$transaction(async (tx) => {
+      const warehouseItem = await tx.warehouseItem.findUnique({
+        where: { expenseId: id },
+        select: {
+          id: true,
+          sku: true,
+          _count: { select: { movements: true } },
+        },
+      });
+
+      if (warehouseItem) {
+        if (warehouseItem._count.movements > 0) {
+          throw new Error(
+            `No se puede eliminar este egreso porque el artículo ${warehouseItem.sku} tiene ${warehouseItem._count.movements} movimiento(s) registrado(s) en Almacén.`,
+          );
+        }
+        await tx.warehouseItem.delete({ where: { id: warehouseItem.id } });
+      }
+
+      await tx.expense.delete({ where: { id } });
     });
   }
 }

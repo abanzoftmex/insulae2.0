@@ -44,6 +44,10 @@ export function ExpenseEditPage({ expense, budgetConcepts, condominiumSlug, proj
   const [formReference, setFormReference] = useState(expense.reference ?? "");
   const [formBudgetConceptId, setFormBudgetConceptId] = useState(expense.budgetConceptId ?? "");
   const [formProjectName, setFormProjectName] = useState(expense.projectName ?? "");
+  const [formIsFixedAsset, setFormIsFixedAsset] = useState(Boolean(expense.isFixedAsset));
+  const [formInventoryNumber, setFormInventoryNumber] = useState(
+    expense.isFixedAsset ? (expense.inventoryNumber ?? "") : "",
+  );
 
   const [receiptUrl, setReceiptUrl] = useState(expense.receiptUrl ?? "");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -107,6 +111,8 @@ export function ExpenseEditPage({ expense, budgetConcepts, condominiumSlug, proj
         receiptUrl: finalReceiptUrl,
         budgetConceptId: formBudgetConceptId || undefined,
         projectName: formProjectName || undefined,
+        isFixedAsset: formIsFixedAsset,
+        inventoryNumber: formIsFixedAsset ? (formInventoryNumber.trim() || null) : null,
       });
 
       if (res?.success) {
@@ -212,7 +218,7 @@ export function ExpenseEditPage({ expense, budgetConcepts, condominiumSlug, proj
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase tracking-widest text-[#9a6a4a] font-bold mb-1.5">Concepto / Descripción</label>
+                <label className="block text-[10px] uppercase tracking-widest text-[#9a6a4a] font-bold mb-1.5">Descripción</label>
                 <textarea required rows={3} value={formConcept} onChange={(e) => setFormConcept(e.target.value)} placeholder="Detalles del gasto..."
                   className="w-full bg-[#fcf9f5] border border-[#ccb49c]/40 rounded-xl px-4 py-2.5 text-sm text-[#2f221a] focus:outline-none focus:ring-2 focus:ring-[#d2a35a]/30 resize-none" />
               </div>
@@ -227,6 +233,37 @@ export function ExpenseEditPage({ expense, budgetConcepts, condominiumSlug, proj
                 <label className="block text-[10px] uppercase tracking-widest text-[#9a6a4a] font-bold mb-1.5">Notas (opcional)</label>
                 <input type="text" value={formNotes} onChange={(e) => setFormNotes(e.target.value)} placeholder="Notas adicionales"
                   className="w-full bg-[#fcf9f5] border border-[#ccb49c]/40 rounded-xl px-4 py-2.5 text-sm text-[#2f221a] focus:outline-none focus:ring-2 focus:ring-[#d2a35a]/30" />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#ccb49c]/25">
+                <div>
+                  <label className="block text-[10px] uppercase tracking-widest text-[#9a6a4a] font-bold mb-1.5">¿Es un activo fijo?</label>
+                  <select
+                    value={formIsFixedAsset ? "SI" : "NO"}
+                    onChange={(e) => {
+                      const isAsset = e.target.value === "SI";
+                      setFormIsFixedAsset(isAsset);
+                      if (!isAsset) setFormInventoryNumber("");
+                    }}
+                    className="w-full bg-[#fcf9f5] border border-[#ccb49c]/40 rounded-xl px-4 py-2.5 text-sm text-[#2f221a] focus:outline-none focus:ring-2 focus:ring-[#d2a35a]/30"
+                  >
+                    <option value="NO">No</option>
+                    <option value="SI">Sí</option>
+                  </select>
+                </div>
+
+                {formIsFixedAsset && (
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-widest text-[#9a6a4a] font-bold mb-1.5">No. inventario</label>
+                    <input
+                      type="text"
+                      value={formInventoryNumber}
+                      onChange={(e) => setFormInventoryNumber(e.target.value)}
+                      placeholder="Automático (1, 2, 3...)"
+                      className="w-full bg-[#fcf9f5] border border-[#ccb49c]/40 rounded-xl px-4 py-2.5 text-sm text-[#2f221a] focus:outline-none focus:ring-2 focus:ring-[#d2a35a]/30"
+                    />
+                  </div>
+                )}
               </div>
             </section>
 

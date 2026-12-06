@@ -8,6 +8,8 @@ export interface ExpenseRecord {
   notes: string | null;
   receiptUrl: string | null;
   projectName: string | null;
+  isFixedAsset: boolean;
+  inventoryNumber: string | null;
   isActive: boolean;
   budgetConceptId: string | null;
   budgetConceptName: string | null;
@@ -34,6 +36,8 @@ export interface SaveExpenseInput {
   receiptUrl?: string | null;
   projectName?: string | null;
   budgetConceptId?: string | null;
+  isFixedAsset?: boolean;
+  inventoryNumber?: string | null;
 }
 
 export interface ExpenseRepository {

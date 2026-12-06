@@ -2,6 +2,7 @@ import { requirePageAccess } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
 import React from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { getExpenseUseCase } from "@/modules/expense";
 import { ExpenseWorkbench } from "./components/expense-workbench";
@@ -67,6 +68,22 @@ export default async function ListadoGastosPage() {
               {condominium.name} · Auditoría y control de flujo de salida.
             </p>
           </div>
+        </div>
+
+        {/* Pestañas Egresos / Almacén */}
+        <div className="inline-flex items-center rounded-full border border-line bg-white p-1 shadow-xs self-start md:self-end shrink-0">
+          <Link
+            href="/listado-gastos"
+            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-brand text-white shadow-xs"
+          >
+            Egresos
+          </Link>
+          <Link
+            href="/listado-gastos/almacen"
+            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest text-ink-soft hover:text-brand transition-colors"
+          >
+            Almacén
+          </Link>
         </div>
       </div>
 
