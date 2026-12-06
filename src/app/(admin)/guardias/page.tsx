@@ -9,6 +9,7 @@ import {
 import { accessControlRepository } from "@/modules/access-control";
 import { Badge } from "@/components/ui/badge";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
+import { canAccessGeneralQrAdmin } from "./guardias-access";
 import { GuardiasWorkbench } from "./guardias-workbench";
 
 export const metadata: Metadata = {
@@ -27,11 +28,17 @@ export default async function GuardiasPage() {
   ]);
 
   const canRegisterEntry = hasPermission(permissions, MODULES.GUARDIAS, "canCreate");
-  const canManageQr = hasPermission(permissions, MODULES.GUARDIAS, "canUpdate");
+  const canAccessGeneralQr = session
+    ? await canAccessGeneralQrAdmin(session.userId, permissions)
+    : false;
   const guardName = session?.name?.trim() || "Guardia en turno";
-  const generalQr = await accessControlRepository.getOrCreateGeneralAccessQr({
-    actorUserId: session?.userId ?? null,
-  });
+
+  // El QR general solo se consulta y expone cuando el usuario está autorizado como administrador.
+  const generalQr = canAccessGeneralQr
+    ? await accessControlRepository.getOrCreateGeneralAccessQr({
+        actorUserId: session?.userId ?? null,
+      })
+    : null;
 
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
@@ -40,17 +47,22 @@ export default async function GuardiasPage() {
           <PageBackBadge className="mt-1.5 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold text-brand tracking-tighter uppercase">
-              Guardias · Control de Acceso QR
+              {canAccessGeneralQr
+                ? "Guardias · Control de Acceso QR"
+                : "Guardias · Escáner de QR Personal"}
             </h1>
             <Badge
               variant="brand"
               className="w-fit rounded-full px-4 py-1.5 text-[10px] tracking-widest"
             >
-              Acceso Asistido y QR General Val&apos;Quirico
+              {canAccessGeneralQr
+                ? "Acceso Asistido y QR General Val'Quirico"
+                : "Acceso Asistido · Caseta de Vigilancia"}
             </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
-              Escanea el QR personal de residentes o visitantes para registrar su entrada,
-              o administra el QR general oficial, su cartel PNG y la pantalla para tablet.
+              {canAccessGeneralQr
+                ? "Selecciona si deseas administrar el QR general de acceso o utilizar el escáner de guardias para leer QR personales."
+                : "Escanea el QR personal de residentes o visitantes, verifica sus datos y confirma manualmente su entrada."}
             </p>
           </div>
         </div>
@@ -60,7 +72,7 @@ export default async function GuardiasPage() {
         initialQr={generalQr}
         guardName={guardName}
         canRegisterEntry={canRegisterEntry}
-        canManageQr={canManageQr}
+        canAccessGeneralQr={canAccessGeneralQr}
       />
     </div>
   );

@@ -13,6 +13,7 @@ import {
   type RegisteredEntryConfirmation,
   type ScannedPersonSnapshot,
 } from "@/modules/access-control";
+import { canAccessGeneralQrAdmin } from "./guardias-access";
 
 async function assertGuardAccess(requireCreate = false) {
   const session = await readAdminSession();
@@ -105,11 +106,14 @@ export async function regenerateGeneralAccessQrAction(): Promise<{
     }
 
     const permissions = await getUserPermissions();
-    const canUpdate = hasPermission(permissions, MODULES.GUARDIAS, "canUpdate");
-    if (!canUpdate) {
+    const canManageGeneralQr = await canAccessGeneralQrAdmin(
+      session.userId,
+      permissions,
+    );
+    if (!canManageGeneralQr) {
       return {
         ok: false,
-        message: "No tienes permiso para regenerar el QR general de acceso.",
+        message: "No tienes permiso para administrar o regenerar el QR general de acceso.",
       };
     }
 
