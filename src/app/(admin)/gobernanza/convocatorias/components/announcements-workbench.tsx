@@ -3,6 +3,7 @@
 import { useState, useMemo, useTransition, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -50,6 +51,35 @@ interface AnnouncementsWorkbenchProps {
   types?: { id: string; name: string }[];
   subtypes?: { id: string; name: string; typeId: string }[];
   isResidentView?: boolean;
+  initialTypeTab?: string;
+}
+
+const TYPE_TAB_TO_PARAM: Record<string, string> = {
+  Asambleas: "asambleas",
+  "Reuniones de trabajo": "reuniones-de-trabajo",
+  "Reuniones de consejo": "reuniones-de-consejo",
+  "Sesiones de comisiones": "sesiones-de-comisiones",
+};
+
+function resolveAnnouncementTypeTab(raw: string | null | undefined): string {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return "Todas";
+  if (value === "asamblea" || value === "asambleas") return "Asambleas";
+  if (
+    value === "reunion-trabajo" ||
+    value === "reuniones-trabajo" ||
+    value === "reuniones-de-trabajo" ||
+    value === "reuniones de trabajo"
+  ) {
+    return "Reuniones de trabajo";
+  }
+  if (value === "consejo" || value === "reuniones-de-consejo") {
+    return "Reuniones de consejo";
+  }
+  if (value === "comisiones" || value === "sesiones-de-comisiones") {
+    return "Sesiones de comisiones";
+  }
+  return "Todas";
 }
 
 type SortField = "Fecha" | "Asunto" | "Estatus" | "Tipo";
@@ -72,12 +102,35 @@ export function AnnouncementsWorkbench({
   userDirectory,
   types = [],
   subtypes = [],
-  isResidentView = false
+  isResidentView = false,
+  initialTypeTab = "Todas"
 }: AnnouncementsWorkbenchProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("Todos");
-  const [selectedTypeTab, setSelectedTypeTab] = useState("Todas");
+  const [selectedTypeTab, setSelectedTypeTab] = useState(initialTypeTab);
+
+  const tipoParam = searchParams.get("tipo");
+  useEffect(() => {
+    setSelectedTypeTab(resolveAnnouncementTypeTab(tipoParam));
+  }, [tipoParam]);
+
+  const handleSelectTypeTab = (nextTab: string) => {
+    setSelectedTypeTab(nextTab);
+    const params = new URLSearchParams(searchParams.toString());
+    const slug = TYPE_TAB_TO_PARAM[nextTab];
+    if (!slug || nextTab === "Todas") {
+      params.delete("tipo");
+    } else {
+      params.set("tipo", slug);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [sortBy, setSortBy] = useState<SortField>("Fecha");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [viewMode, setViewMode] = useState<ViewMode>("LISTA");
@@ -621,7 +674,7 @@ export function AnnouncementsWorkbench({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSelectedTypeTab(tab.id)}
+                  onClick={() => handleSelectTypeTab(tab.id)}
                   className={`inline-flex items-center px-3.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                     isActive
                       ? "bg-[#304854] text-white shadow-xs"
@@ -924,7 +977,7 @@ export function AnnouncementsWorkbench({
               onClick={() => {
                 setSearchTerm("");
                 setSelectedStatus("Todos");
-                setSelectedTypeTab("Todas");
+                handleSelectTypeTab("Todas");
               }}
               className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[#f1f5f9] border border-[#cbd5e1] text-[11px] font-bold uppercase tracking-wider text-[#304854] hover:bg-[#e2e8f0] transition-colors"
             >

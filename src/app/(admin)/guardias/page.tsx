@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import { requirePageAccess } from "@/shared/application/auth/guards";
 import { MODULES } from "@/shared/application/auth/modules";
 import {
-  getUserPermissions,
+  getUserAuthorization,
   hasPermission,
   readAdminSession,
 } from "@/shared/application/auth/permissions";
 import { accessControlRepository } from "@/modules/access-control";
 import { Badge } from "@/components/ui/badge";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
-import { canAccessGeneralQrAdmin } from "./guardias-access";
 import { GuardiasWorkbench } from "./guardias-workbench";
 
 export const metadata: Metadata = {
@@ -22,15 +21,14 @@ export const dynamic = "force-dynamic";
 
 export default async function GuardiasPage() {
   await requirePageAccess(MODULES.GUARDIAS, "canRead");
-  const [session, permissions] = await Promise.all([
+  const [session, authorization] = await Promise.all([
     readAdminSession(),
-    getUserPermissions(),
+    getUserAuthorization(),
   ]);
+  const permissions = authorization?.effectivePermissions ?? {};
 
   const canRegisterEntry = hasPermission(permissions, MODULES.GUARDIAS, "canCreate");
-  const canAccessGeneralQr = session
-    ? await canAccessGeneralQrAdmin(session.userId, permissions)
-    : false;
+  const canAccessGeneralQr = Boolean(authorization?.capabilities.canAccessGeneralQrAdmin);
   const guardName = session?.name?.trim() || "Guardia en turno";
 
   // El QR general solo se consulta y expone cuando el usuario está autorizado como administrador.

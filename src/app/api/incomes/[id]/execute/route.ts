@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/app/actions/auth";
+import { MODULES } from "@/shared/application/auth/modules";
+import { getPermissionsForUser, hasPermission } from "@/shared/application/auth/permissions";
 import { ExecuteSyncRecordUseCase } from "@/modules/luca-sync/application/execute-sync-record.use-case";
 import { PrismaLucaSyncRepository } from "@/modules/luca-sync/infrastructure/prisma-luca-sync.repository";
 
@@ -12,6 +14,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const session = await getCurrentSession();
   if (!session?.userId) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+  }
+
+  // Autorización de ejecución para Sincronización Luca.
+  // Compatibilidad temporal de transición: se mantiene COBROS:canUpdate exclusivamente en este endpoint.
+  const permissions = await getPermissionsForUser(session.userId);
+  if (
+    !hasPermission(
+      permissions,
+      [MODULES.SINCRONIZACION_LUCA, MODULES.COBROS],
+      "canUpdate",
+    )
+  ) {
+    return NextResponse.json(
+      { error: "forbidden", message: "No tienes permiso para ejecutar ingresos sincronizados." },
+      { status: 403 },
+    );
   }
 
   const { id } = await params;

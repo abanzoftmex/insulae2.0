@@ -1,6 +1,10 @@
 "use server";
-import { assertPermission } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
+import { getUserAuthorization } from "@/shared/application/auth/permissions";
+import {
+  canAccessAnnouncementRecord,
+  type AnnouncementTypeDescriptor,
+} from "@/shared/application/auth/granular-view-access";
+import type { PermissionAction } from "@/shared/application/auth/permission-utils";
 import { getCurrentSession } from "@/app/actions/auth";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { revalidatePath } from "next/cache";
@@ -31,14 +35,182 @@ function getEffectiveSenderEmail(condominiumName?: string | null): string {
   return `Condominio ${name} <finanzas@info.valquirico.com>`;
 }
 
-async function isCallerMasterUser(userId: string): Promise<boolean> {
-  const userRoles = await prisma.userRole.findMany({
-    where: { userId },
-    include: { role: true },
+const ALLOWED_VOTE_TYPES = new Set([
+  "FAVOR",
+  "AGAINST",
+  "ABSTAIN",
+  "NONE",
+  "A_FAVOR",
+  "EN_CONTRA",
+  "ABSTENCION",
+]);
+
+async function assertAnnouncementRecordAccess(
+  descriptor: AnnouncementTypeDescriptor | null | undefined,
+  action: PermissionAction,
+  options?: {
+    allowCondominoRead?: boolean;
+    masterErrorMessage?: string;
+    condominiumId?: string | null;
+  },
+) {
+  const authorization = await getUserAuthorization();
+  if (!authorization || !authorization.isUserActive) {
+    throw new Error("Sesión no válida o usuario inactivo.");
+  }
+  if (
+    options?.condominiumId &&
+    authorization.condominiumId &&
+    options.condominiumId !== authorization.condominiumId
+  ) {
+    throw new Error("La convocatoria no pertenece al condominio autorizado.");
+  }
+  if (action === "canUpdate" && authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
+    throw new Error(
+      options?.masterErrorMessage ??
+        "El usuario con rol Master no tiene autorización para modificar convocatorias.",
+    );
+  }
+  const access = canAccessAnnouncementRecord(authorization, descriptor, action, {
+    allowCondominoRead: options?.allowCondominoRead,
   });
-  return userRoles.some(
-    (ur) => ur.role?.name?.trim().toLowerCase() === "master"
-  );
+  if (!access.allowed) {
+    throw new Error(
+      access.deniedReason ?? `No tienes permiso para operar en ${access.target.moduleName ?? "Convocatorias"}.`,
+    );
+  }
+  return authorization;
+}
+
+async function assertParticipantMutationAccess(params: {
+  announcement: {
+    id: string;
+    condominiumId?: string | null;
+    typeId?: string | null;
+    type?: { name?: string | null } | null;
+    subtype?: { name?: string | null; typeId?: string | null } | null;
+  };
+  targetId: string;
+  session: { userId: string; email?: string | null };
+  masterErrorMessage: string;
+}): Promise<void> {
+  const { announcement, targetId, session, masterErrorMessage } = params;
+  const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
+  if (!cleanTargetId) {
+    throw new Error("Identificador de participante inválido.");
+  }
+
+  const authorization = await getUserAuthorization();
+  if (!authorization || !authorization.isUserActive) {
+    throw new Error("Sesión no válida o usuario inactivo.");
+  }
+  if (
+    announcement.condominiumId &&
+    authorization.condominiumId &&
+    announcement.condominiumId !== authorization.condominiumId
+  ) {
+    throw new Error("La convocatoria no pertenece al condominio autorizado.");
+  }
+  if (
+    announcement.subtype?.typeId &&
+    announcement.typeId &&
+    announcement.subtype.typeId !== announcement.typeId
+  ) {
+    throw new Error("La convocatoria presenta una combinación inconsistente de tipo y subtipo.");
+  }
+
+  // Verificar que la posición o invitado especial pertenezca activamente a ESTA convocatoria y condominio
+  const [invitedPos, specialGuest] = await Promise.all([
+    prisma.announcementInvitedPosition.findFirst({
+      where: {
+        announcementId: announcement.id,
+        positionId: cleanTargetId,
+        isActive: true,
+      },
+      include: {
+        position: {
+          select: { id: true, condominiumId: true, isActive: true },
+        },
+      },
+    }),
+    prisma.specialGuest.findFirst({
+      where: {
+        id: cleanTargetId,
+        announcementId: announcement.id,
+        isActive: true,
+      },
+      select: { id: true, email: true, isActive: true },
+    }),
+  ]);
+
+  if (invitedPos && specialGuest) {
+    throw new Error("Identificador de participante ambiguo.");
+  }
+
+  let isOwnTarget = false;
+
+  if (invitedPos) {
+    if (
+      !invitedPos.position ||
+      invitedPos.position.isActive === false ||
+      (announcement.condominiumId &&
+        invitedPos.position.condominiumId !== announcement.condominiumId)
+    ) {
+      throw new Error("La posición no pertenece al condominio autorizado o está inactiva.");
+    }
+
+    const assignments = await prisma.condominiumStructurePositionAssignment.findMany({
+      where: {
+        positionId: cleanTargetId,
+        ...(announcement.condominiumId ? { condominiumId: announcement.condominiumId } : {}),
+        isActive: true,
+      },
+      select: { userId: true },
+    });
+
+    const distinctUserIds = new Set(assignments.map((a) => a.userId));
+    // Propiedad inequívoca: una sola persona titular activa coincide con el usuario en sesión
+    isOwnTarget = distinctUserIds.size === 1 && distinctUserIds.has(session.userId);
+  } else if (specialGuest) {
+    const sessionEmail = (session.email ?? "").trim().toLowerCase();
+    const guestEmail = (specialGuest.email ?? "").trim().toLowerCase();
+    isOwnTarget = Boolean(sessionEmail && guestEmail && sessionEmail === guestEmail);
+  } else {
+    throw new Error("La posición o invitado especificado no pertenece a esta convocatoria o no está activo.");
+  }
+
+  const descriptor: AnnouncementTypeDescriptor = {
+    typeName: announcement.type?.name,
+    subtypeName: announcement.subtype?.name,
+  };
+
+  if (isOwnTarget) {
+    const ownAccess = canAccessAnnouncementRecord(authorization, descriptor, "canRead", {
+      allowCondominoRead: true,
+    });
+    if (!ownAccess.allowed) {
+      throw new Error(
+        ownAccess.deniedReason ??
+          `No tienes permiso para participar en ${ownAccess.target.moduleName ?? "Convocatorias"}.`,
+      );
+    }
+    return;
+  }
+
+  // Operación administrativa sobre terceros (o asignación ambigua): exige canUpdate real (sin CONVOCATORIAS_CONDOMINO ni Master)
+  if (authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
+    throw new Error(masterErrorMessage);
+  }
+
+  const adminAccess = canAccessAnnouncementRecord(authorization, descriptor, "canUpdate", {
+    allowCondominoRead: false,
+  });
+  if (!adminAccess.allowed) {
+    throw new Error(
+      adminAccess.deniedReason ??
+        `No tienes permiso para administrar participantes en ${adminAccess.target.moduleName ?? "Convocatorias"}.`,
+    );
+  }
 }
 
 /**
@@ -47,7 +219,6 @@ async function isCallerMasterUser(userId: string): Promise<boolean> {
  */
 export async function toggleAttendanceAction(dateId: string, positionId: string, isPresent: boolean) {
   try {
-    await assertPermission([MODULES.CONVOCATORIAS, MODULES.CONVOCATORIAS_CONDOMINO], "canRead");
     const session = await getCurrentSession();
     if (!session) throw new Error("No hay una sesión activa");
 
@@ -55,12 +226,22 @@ export async function toggleAttendanceAction(dateId: string, positionId: string,
       where: { id: dateId },
       include: {
         announcement: {
-          include: { status: true }
+          include: { status: true, type: true, subtype: true }
         }
       }
     });
 
-    if (!callDate) throw new Error("Fecha de convocatoria no encontrada");
+    if (!callDate || callDate.isActive === false || !callDate.announcement) {
+      throw new Error("Fecha de convocatoria no encontrada");
+    }
+
+    await assertParticipantMutationAccess({
+      announcement: callDate.announcement,
+      targetId: positionId,
+      session,
+      masterErrorMessage:
+        "El usuario con rol Master no tiene autorización para modificar la asistencia de terceros.",
+    });
 
     // Validar que la convocatoria se encuentre en proceso
     const isStarted =
@@ -108,7 +289,11 @@ export async function toggleAttendanceAction(dateId: string, positionId: string,
  */
 export async function registerVoteAction(topicId: string, positionId: string, voteType: string) {
   try {
-    await assertPermission([MODULES.CONVOCATORIAS, MODULES.CONVOCATORIAS_CONDOMINO], "canRead");
+    const normalizedVoteType = typeof voteType === "string" ? voteType.trim().toUpperCase() : "";
+    if (!ALLOWED_VOTE_TYPES.has(normalizedVoteType)) {
+      throw new Error("Tipo de voto inválido.");
+    }
+
     const session = await getCurrentSession();
     if (!session) throw new Error("No hay una sesión activa");
 
@@ -116,12 +301,22 @@ export async function registerVoteAction(topicId: string, positionId: string, vo
       where: { id: topicId },
       include: {
         announcement: {
-          include: { status: true, dates: true }
+          include: { status: true, dates: true, type: true, subtype: true }
         }
       }
     });
 
-    if (!topic) throw new Error("Tema de orden del día no encontrado");
+    if (!topic || topic.isActive === false || !topic.announcement) {
+      throw new Error("Tema de orden del día no encontrado");
+    }
+
+    await assertParticipantMutationAccess({
+      announcement: topic.announcement,
+      targetId: positionId,
+      session,
+      masterErrorMessage:
+        "El usuario con rol Master no tiene autorización para modificar votos de terceros.",
+    });
 
     // Validar que la sesión esté en curso
     const announcementStatus = topic.announcement?.status?.name;
@@ -143,10 +338,10 @@ export async function registerVoteAction(topicId: string, positionId: string, vo
       }
     }
 
-    if (voteType === "NONE") {
+    if (normalizedVoteType === "NONE") {
       delete currentVotes[positionId];
     } else {
-      currentVotes[positionId] = voteType; // FAVOR, AGAINST, ABSTAIN
+      currentVotes[positionId] = normalizedVoteType; // FAVOR, AGAINST, ABSTAIN
     }
 
     const updated = await prisma.announcementTopic.update({
@@ -173,11 +368,29 @@ export async function saveTopicConclusionsAction(
   payload: string | Partial<TopicConclusionsData>
 ) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canUpdate");
-    const session = await getCurrentSession();
-    if (session?.userId && await isCallerMasterUser(session.userId)) {
-      return { success: false, error: "El usuario con rol Master no puede modificar temas de convocatoria." };
+    const topic = await prisma.announcementTopic.findUnique({
+      where: { id: topicId },
+      include: {
+        announcement: {
+          include: { type: true, subtype: true }
+        }
+      }
+    });
+    if (!topic) {
+      return { success: false, error: "Tema de orden del día no encontrado." };
     }
+
+    await assertAnnouncementRecordAccess(
+      {
+        typeName: topic.announcement?.type?.name,
+        subtypeName: topic.announcement?.subtype?.name,
+      },
+      "canUpdate",
+      {
+        masterErrorMessage:
+          "El usuario con rol Master no puede modificar temas de convocatoria.",
+      },
+    );
 
     const rawConclusions =
       typeof payload === "string" ? payload : serializeTopicConclusions(payload);
@@ -200,39 +413,50 @@ export async function saveTopicConclusionsAction(
  */
 export async function closeAsambleaAction(dateId: string, isCompleted: boolean) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canUpdate");
-    const session = await getCurrentSession();
-    if (session?.userId && await isCallerMasterUser(session.userId)) {
-      return { success: false, error: "El usuario con rol Master no tiene autorización para cerrar convocatorias." };
+    const callDate = await prisma.announcementDate.findUnique({
+      where: { id: dateId },
+      include: {
+        announcement: {
+          include: { type: true, subtype: true }
+        }
+      }
+    });
+
+    if (!callDate) {
+      return { success: false, error: "Fecha de convocatoria no encontrada." };
     }
 
+    await assertAnnouncementRecordAccess(
+      {
+        typeName: callDate.announcement?.type?.name,
+        subtypeName: callDate.announcement?.subtype?.name,
+      },
+      "canUpdate",
+      {
+        masterErrorMessage:
+          "El usuario con rol Master no tiene autorización para cerrar convocatorias.",
+      },
+    );
+
     const status = isCompleted ? "Realizada" : "No Realizada";
-    
+
     await prisma.announcementDate.update({
       where: { id: dateId },
       data: { status }
     });
 
-    // Also update overall parent Announcement status to "Terminada" / "Cancelada"
-    const callDate = await prisma.announcementDate.findUnique({
-      where: { id: dateId },
-      include: { announcement: true }
+    const closedStatus = await prisma.announcementStatus.findFirst({
+      where: { name: { contains: isCompleted ? "Terminada" : "Cancelada", mode: "insensitive" } }
     });
 
-    if (callDate) {
-      const closedStatus = await prisma.announcementStatus.findFirst({
-        where: { name: { contains: isCompleted ? "Terminada" : "Cancelada", mode: "insensitive" } }
+    if (closedStatus) {
+      await prisma.announcement.update({
+        where: { id: callDate.announcementId },
+        data: { statusId: closedStatus.id }
       });
-      
-      if (closedStatus) {
-        await prisma.announcement.update({
-          where: { id: callDate.announcementId },
-          data: { statusId: closedStatus.id }
-        });
-      }
-      
-      revalidatePath(`/gobernanza/convocatorias/${callDate.announcementId}`, "layout");
     }
+
+    revalidatePath(`/gobernanza/convocatorias/${callDate.announcementId}`, "layout");
 
     revalidatePath("/gobernanza/convocatorias");
     return { success: true, status };
@@ -255,18 +479,11 @@ export async function startAnnouncementAction(
   options?: { dateId?: string; sendEmails?: boolean }
 ) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canUpdate");
-    const session = await getCurrentSession();
-    if (session?.userId && await isCallerMasterUser(session.userId)) {
-      return {
-        success: false,
-        error: "El usuario con rol Master no tiene autorización para iniciar o modificar convocatorias.",
-      };
-    }
-
     const announcement = await prisma.announcement.findUnique({
       where: { id: announcementId },
       include: {
+        type: true,
+        subtype: true,
         dates: { where: { isActive: true }, orderBy: { date: "asc" } },
         status: true,
       },
@@ -275,6 +492,18 @@ export async function startAnnouncementAction(
     if (!announcement) {
       return { success: false, error: "No se encontró la convocatoria." };
     }
+
+    await assertAnnouncementRecordAccess(
+      {
+        typeName: announcement.type?.name,
+        subtypeName: announcement.subtype?.name,
+      },
+      "canUpdate",
+      {
+        masterErrorMessage:
+          "El usuario con rol Master no tiene autorización para iniciar o modificar convocatorias.",
+      },
+    );
 
     // Resolver estatus "En Proceso"
     let inProcessStatus = await prisma.announcementStatus.findFirst({
@@ -343,22 +572,6 @@ export async function startAnnouncementAction(
  */
 export async function sendAnnouncementInvitationAction(announcementId: string) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canUpdate");
-    const session = await getCurrentSession();
-    if (session?.userId && await isCallerMasterUser(session.userId)) {
-      return {
-        success: false,
-        error: "El usuario con rol Master no tiene autorización para enviar invitaciones de convocatorias.",
-      };
-    }
-
-    const resendApiKey = process.env.RESEND_API_KEY;
-    if (!resendApiKey) {
-      throw new Error("La variable de entorno RESEND_API_KEY no está configurada.");
-    }
-
-    const resend = new Resend(resendApiKey);
-
     // Fetch announcement details, invited positions, special guests and condominium
     const announcement = await prisma.announcement.findUnique({
       where: { id: announcementId },
@@ -397,6 +610,25 @@ export async function sendAnnouncementInvitationAction(announcementId: string) {
     if (!announcement) {
       throw new Error("No se encontró la convocatoria.");
     }
+
+    await assertAnnouncementRecordAccess(
+      {
+        typeName: announcement.type?.name,
+        subtypeName: announcement.subtype?.name,
+      },
+      "canUpdate",
+      {
+        masterErrorMessage:
+          "El usuario con rol Master no tiene autorización para enviar invitaciones de convocatorias.",
+      },
+    );
+
+    const resendApiKey = process.env.RESEND_API_KEY;
+    if (!resendApiKey) {
+      throw new Error("La variable de entorno RESEND_API_KEY no está configurada.");
+    }
+
+    const resend = new Resend(resendApiKey);
 
     // Resolve all distinct valid recipient emails and names
     const recipientMap = new Map<string, string>(); // email -> name
@@ -574,7 +806,6 @@ export async function sendAnnouncementInvitationAction(announcementId: string) {
  */
 export async function getAnnouncementWhatsAppTextAction(announcementId: string) {
   try {
-    await assertPermission([MODULES.CONVOCATORIAS, MODULES.CONVOCATORIAS_CONDOMINO], "canRead");
     const announcement = await prisma.announcement.findUnique({
       where: { id: announcementId },
       include: {
@@ -604,6 +835,19 @@ export async function getAnnouncementWhatsAppTextAction(announcementId: string) 
     });
 
     if (!announcement) throw new Error("No se encontró la convocatoria.");
+
+    // Uso estrictamente administrativo (expone teléfonos): exige canRead granular sin CONVOCATORIAS_CONDOMINO
+    await assertAnnouncementRecordAccess(
+      {
+        typeName: announcement.type?.name,
+        subtypeName: announcement.subtype?.name,
+      },
+      "canRead",
+      {
+        allowCondominoRead: false,
+        condominiumId: announcement.condominiumId,
+      },
+    );
 
     const condominiumName = announcement.condominium?.name || "Val'Quirico";
     const announcementName = announcement.name;

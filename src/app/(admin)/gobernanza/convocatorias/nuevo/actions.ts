@@ -1,14 +1,59 @@
 "use server";
-import { assertPermission } from "@/shared/application/auth/guards";
-import { readAdminSession } from "@/shared/application/auth/permissions";
-import { MODULES } from "@/shared/application/auth/modules";
-
+import { getUserAuthorization } from "@/shared/application/auth/permissions";
+import { canAccessAnnouncementRecord } from "@/shared/application/auth/granular-view-access";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { revalidatePath } from "next/cache";
 
 export async function createAnnouncementAction(formData: any) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canCreate");
+    const authorization = await getUserAuthorization();
+    if (!authorization || !authorization.isUserActive) {
+      return { success: false, error: "Sesión no válida o usuario inactivo." };
+    }
+
+    // Resolver tipo/subtipo reales desde base de datos (nunca confiar en etiquetas del cliente)
+    const [typeRecord, subtypeRecord] = await Promise.all([
+      formData?.typeId
+        ? prisma.announcementType.findUnique({
+            where: { id: formData.typeId },
+            select: { id: true, name: true, isActive: true },
+          })
+        : Promise.resolve(null),
+      formData?.subtypeId
+        ? prisma.announcementSubtype.findUnique({
+            where: { id: formData.subtypeId },
+            select: { id: true, typeId: true, name: true, isActive: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!typeRecord || typeRecord.isActive === false) {
+      return { success: false, error: "Tipo de convocatoria inválido, inactivo o no encontrado." };
+    }
+    if (!subtypeRecord || subtypeRecord.isActive === false) {
+      return { success: false, error: "Subtipo de convocatoria inválido, inactivo o no encontrado." };
+    }
+    if (subtypeRecord.typeId !== typeRecord.id) {
+      return {
+        success: false,
+        error: "El subtipo seleccionado no pertenece al tipo de convocatoria indicado.",
+      };
+    }
+
+    const createAccess = canAccessAnnouncementRecord(
+      authorization,
+      { typeName: typeRecord.name, subtypeName: subtypeRecord.name },
+      "canCreate",
+    );
+    if (!createAccess.allowed) {
+      return {
+        success: false,
+        error:
+          createAccess.deniedReason ??
+          `No tienes permiso para crear registros en ${createAccess.target.moduleName ?? "Convocatorias"}.`,
+      };
+    }
+
     // 1. Get Condominium
     const condominium = await prisma.condominium.findFirst({
       where: { slug: "valquirico" }
@@ -103,27 +148,108 @@ export async function createAnnouncementAction(formData: any) {
 
 export async function updateAnnouncementAction(id: string, formData: any) {
   try {
-    await assertPermission(MODULES.CONVOCATORIAS, "canUpdate");
+    const authorization = await getUserAuthorization();
+    if (!authorization || !authorization.isUserActive) {
+      return { success: false, error: "Sesión no válida o usuario inactivo." };
+    }
 
     // Restricción: El rol Master (no ADMIN) no tiene autorización para editar convocatorias
-    const session = await readAdminSession();
-    if (session) {
-      const user = await prisma.user.findUnique({
-        where: { id: session.userId },
-        select: {
-          userType: true,
-          initialRole: true,
-          userRoles: { select: { role: { select: { name: true } } } }
-        }
-      });
-      const isMaster =
-        user?.userType !== "ADMIN" &&
-        (user?.userRoles.some((ur) => ur.role.name?.trim().toLowerCase() === "master") ||
-          user?.initialRole?.trim().toLowerCase() === "master");
-      if (isMaster) {
+    if (authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
+      return {
+        success: false,
+        error: "El usuario con rol Master no tiene autorización para editar convocatorias."
+      };
+    }
+
+    // 1. Obtener el registro real persistido desde base de datos antes de autorizar
+    const existing = await prisma.announcement.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        condominiumId: true,
+        typeId: true,
+        subtypeId: true,
+        type: { select: { id: true, name: true, isActive: true } },
+        subtype: { select: { id: true, typeId: true, name: true, isActive: true } },
+      },
+    });
+
+    if (!existing) {
+      return { success: false, error: "No se encontró la convocatoria." };
+    }
+
+    if (
+      existing.condominiumId &&
+      authorization.condominiumId &&
+      existing.condominiumId !== authorization.condominiumId
+    ) {
+      return { success: false, error: "La convocatoria no pertenece al condominio autorizado." };
+    }
+
+    if (existing.subtype?.typeId && existing.subtype.typeId !== existing.typeId) {
+      return {
+        success: false,
+        error: "La convocatoria presenta una combinación inconsistente de tipo y subtipo.",
+      };
+    }
+
+    const sourceAccess = canAccessAnnouncementRecord(
+      authorization,
+      { typeName: existing.type?.name, subtypeName: existing.subtype?.name },
+      "canUpdate",
+    );
+    if (!sourceAccess.allowed) {
+      return {
+        success: false,
+        error:
+          sourceAccess.deniedReason ??
+          `No tienes permiso para modificar ${sourceAccess.target.moduleName ?? "Convocatorias"}.`,
+      };
+    }
+
+    // 2. Si el payload intenta reclasificar tipo/subtipo, validar consistencia padre-subtipo y permiso destino
+    const nextTypeId = formData?.typeId ?? existing.typeId;
+    const nextSubtypeId = formData?.subtypeId ?? existing.subtypeId;
+    if (nextTypeId !== existing.typeId || nextSubtypeId !== existing.subtypeId) {
+      const [nextType, nextSubtype] = await Promise.all([
+        nextTypeId
+          ? prisma.announcementType.findUnique({
+              where: { id: nextTypeId },
+              select: { id: true, name: true, isActive: true },
+            })
+          : Promise.resolve(null),
+        nextSubtypeId
+          ? prisma.announcementSubtype.findUnique({
+              where: { id: nextSubtypeId },
+              select: { id: true, typeId: true, name: true, isActive: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (!nextType || nextType.isActive === false) {
+        return { success: false, error: "Tipo de convocatoria destino inválido, inactivo o no encontrado." };
+      }
+      if (!nextSubtype || nextSubtype.isActive === false) {
+        return { success: false, error: "Subtipo de convocatoria destino inválido, inactivo o no encontrado." };
+      }
+      if (nextSubtype.typeId !== nextType.id) {
         return {
           success: false,
-          error: "El usuario con rol Master no tiene autorización para editar convocatorias."
+          error: "El subtipo destino no pertenece al tipo de convocatoria indicado.",
+        };
+      }
+
+      const destAccess = canAccessAnnouncementRecord(
+        authorization,
+        { typeName: nextType.name, subtypeName: nextSubtype.name },
+        "canUpdate",
+      );
+      if (!destAccess.allowed) {
+        return {
+          success: false,
+          error:
+            destAccess.deniedReason ??
+            `No tienes permiso para modificar ${destAccess.target.moduleName ?? "Convocatorias"}.`,
         };
       }
     }

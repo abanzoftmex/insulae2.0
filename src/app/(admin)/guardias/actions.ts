@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { MODULES } from "@/shared/application/auth/modules";
 import {
+  getUserAuthorization,
   getUserPermissions,
   hasPermission,
   readAdminSession,
@@ -13,7 +14,6 @@ import {
   type RegisteredEntryConfirmation,
   type ScannedPersonSnapshot,
 } from "@/modules/access-control";
-import { canAccessGeneralQrAdmin } from "./guardias-access";
 
 async function assertGuardAccess(requireCreate = false) {
   const session = await readAdminSession();
@@ -105,11 +105,8 @@ export async function regenerateGeneralAccessQrAction(): Promise<{
       return { ok: false, message: "Sesión no válida. Inicia sesión nuevamente." };
     }
 
-    const permissions = await getUserPermissions();
-    const canManageGeneralQr = await canAccessGeneralQrAdmin(
-      session.userId,
-      permissions,
-    );
+    const authorization = await getUserAuthorization();
+    const canManageGeneralQr = Boolean(authorization?.capabilities.canAccessGeneralQrAdmin);
     if (!canManageGeneralQr) {
       return {
         ok: false,

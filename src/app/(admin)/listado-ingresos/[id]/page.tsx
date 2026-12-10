@@ -11,7 +11,7 @@ interface PageProps {
 }
 
 export default async function EditIncomePage({ params }: PageProps) {
-  await requirePageAccess(MODULES.COBROS, "canUpdate");
+  await requirePageAccess(MODULES.INGRESOS_LISTADO, "canUpdate");
 
   const { id } = await params;
 

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -45,9 +45,18 @@ interface WarehouseWorkbenchProps {
   data: WarehouseDashboardData;
   canCreate: boolean;
   canUpdate: boolean;
+  initialTab?: SubTab;
+  allowedTabs?: SubTab[];
 }
 
-type SubTab = "inventario" | "movimientos" | "vale";
+export type SubTab = "inventario" | "movimientos" | "vale";
+
+function normalizeWarehouseTab(raw: string | null | undefined): SubTab {
+  const value = raw?.trim().toLowerCase();
+  if (value === "movimientos") return "movimientos";
+  if (value === "vale" || value === "vales") return "vale";
+  return "inventario";
+}
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   CASH: "Efectivo",
@@ -117,10 +126,34 @@ export function WarehouseWorkbench({
   data,
   canCreate,
   canUpdate,
+  initialTab = "inventario",
+  allowedTabs = ["inventario", "movimientos", "vale"],
 }: WarehouseWorkbenchProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const [activeTab, setActiveTab] = useState<SubTab>("inventario");
+  const safeInitialTab = allowedTabs.includes(initialTab) ? initialTab : (allowedTabs[0] ?? "inventario");
+  const [activeTab, setActiveTab] = useState<SubTab>(safeInitialTab);
+
+  const tabParam = searchParams.get("tab");
+  useEffect(() => {
+    const requested = normalizeWarehouseTab(tabParam);
+    setActiveTab(allowedTabs.includes(requested) ? requested : safeInitialTab);
+  }, [tabParam, allowedTabs, safeInitialTab]);
+
+  const handleSelectTab = (nextTab: SubTab) => {
+    if (!allowedTabs.includes(nextTab)) return;
+    setActiveTab(nextTab);
+    const params = new URLSearchParams(searchParams.toString());
+    if (nextTab === "inventario") {
+      params.delete("tab");
+    } else {
+      params.set("tab", nextTab);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [search, setSearch] = useState("");
   const [movementSearch, setMovementSearch] = useState("");
   const [selectedFolio, setSelectedFolio] = useState<string>(
@@ -363,14 +396,16 @@ export function WarehouseWorkbench({
               label: "Formato Vale",
               icon: FileCheck2,
             },
-          ].map((tab) => {
+          ]
+            .filter((tab) => allowedTabs.includes(tab.id))
+            .map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectTab(tab.id)}
                 className={cn(
                   "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all",
                   active
@@ -840,18 +875,22 @@ export function WarehouseWorkbench({
                           {m.notes || "—"}
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setVoucherTypeFilter("ALL");
-                              setSelectedFolio(m.folio);
-                              setActiveTab("vale");
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-brand hover:bg-brand hover:text-white transition-colors"
-                          >
-                            <FileCheck2 className="h-3 w-3" />
-                            Ver vale
-                          </button>
+                          {allowedTabs.includes("vale") ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoucherTypeFilter("ALL");
+                                setSelectedFolio(m.folio);
+                                handleSelectTab("vale");
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-brand hover:bg-brand hover:text-white transition-colors"
+                            >
+                              <FileCheck2 className="h-3 w-3" />
+                              Ver vale
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-ink-soft/40">—</span>
+                          )}
                         </td>
                       </tr>
                     ))

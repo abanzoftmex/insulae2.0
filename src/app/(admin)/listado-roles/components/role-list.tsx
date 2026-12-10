@@ -20,6 +20,7 @@ import type {
   RoleDeactivationImpact,
 } from "@/modules/role/domain/role.types";
 import { summarizeRolePermissions } from "@/modules/role/domain/role-permissions-summary";
+import { partitionCatalogModules } from "@/shared/application/auth/module-catalog-presentation";
 import {
   isReservedSystemRole,
   getRoleVisualCategory,
@@ -81,6 +82,11 @@ export function RoleList({
   const [isDeactivating, setIsDeactivating] = useState(false);
 
   const canDeactivate = canUpdate && canDelete;
+
+  const { operationalModules } = useMemo(
+    () => partitionCatalogModules(modules),
+    [modules],
+  );
 
   const stats = useMemo(() => {
     let admin = 0;
@@ -320,7 +326,7 @@ export function RoleList({
       cell: (row) => {
         const summary = summarizeRolePermissions(
           row.permissions,
-          modules,
+          operationalModules,
           row.isActive
         );
         const category = getRoleVisualCategory(row);

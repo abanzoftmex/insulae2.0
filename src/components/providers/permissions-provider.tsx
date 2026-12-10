@@ -1,34 +1,42 @@
 "use client";
 
 import { createContext, useContext, ReactNode } from "react";
-import { 
-  hasPermission, 
-  type UserPermissions, 
-  type ModulePermissions 
+import {
+  hasPermission,
+  type UserPermissions,
+  type ModulePermissions,
 } from "@/shared/application/auth/permission-utils";
 import type { ModuleName } from "@/shared/application/auth/modules";
+import type { UserAuthorizationResolution } from "@/shared/application/auth/authorization-engine";
+
+export type ClientAuthorizationSummary = Pick<
+  UserAuthorizationResolution,
+  "packageContext" | "capabilities" | "commercialAvailability"
+>;
 
 const PermissionsContext = createContext<UserPermissions | null>(null);
+const AuthorizationContext = createContext<ClientAuthorizationSummary | null>(null);
 
 export function PermissionsProvider({
   children,
   permissions,
+  authorization = null,
 }: {
   children: ReactNode;
   permissions: UserPermissions;
+  authorization?: ClientAuthorizationSummary | null;
 }) {
   return (
     <PermissionsContext.Provider value={permissions}>
-      {children}
+      <AuthorizationContext.Provider value={authorization}>
+        {children}
+      </AuthorizationContext.Provider>
     </PermissionsContext.Provider>
   );
 }
 
 /**
- * Hook to access the current user's permissions.
- * Usage:
- * const permissions = usePermissions();
- * if (permissions["Roles"]?.canRead) { ... }
+ * Hook to access the current user's effective permissions (from the centralized engine).
  */
 export function usePermissions(): UserPermissions {
   const context = useContext(PermissionsContext);
@@ -36,6 +44,14 @@ export function usePermissions(): UserPermissions {
     return {};
   }
   return context;
+}
+
+/**
+ * Hook to access commercial package context, capabilities, and diagnostic availability
+ * resolved on the server by the centralized authorization engine.
+ */
+export function useAuthorizationContext(): ClientAuthorizationSummary | null {
+  return useContext(AuthorizationContext);
 }
 
 /**

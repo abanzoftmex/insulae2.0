@@ -1,9 +1,12 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requirePageAccess } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
-import { getUserPermissions, hasPermission } from "@/shared/application/auth/permissions";
+import { redirect } from "next/navigation";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
+import {
+  resolveWarehouseViewAccess,
+  sanitizeWarehouseDashboardForAccess,
+} from "@/shared/application/auth/granular-view-access";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { getWarehouseDashboard } from "@/modules/warehouse";
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +20,24 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function AlmacenPage() {
-  await requirePageAccess(MODULES.GASTOS);
+export default async function AlmacenPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string | string[] }>;
+}) {
+  const session = await readAdminSession();
+  if (!session) redirect("/login");
 
-  const permissions = await getUserPermissions();
-  const canCreate = hasPermission(permissions, MODULES.GASTOS, "canCreate");
-  const canUpdate = hasPermission(permissions, MODULES.GASTOS, "canUpdate");
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const authorization = await getUserAuthorization();
+  const access = resolveWarehouseViewAccess(authorization, resolvedSearchParams?.tab);
+  if (!access.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(access.deniedModuleLabel ?? "Almacén")}`);
+  }
+
+  const initialTab = access.initialTab;
+  const canCreate = access.canCreateMovements;
+  const canUpdate = access.canUpdateMovements;
 
   const condominium = await prisma.condominium.findFirst({
     where: { isActive: true },
@@ -38,7 +53,8 @@ export default async function AlmacenPage() {
     );
   }
 
-  const dashboard = await getWarehouseDashboard(condominium.id, condominium.name);
+  const rawDashboard = await getWarehouseDashboard(condominium.id, condominium.name);
+  const dashboard = sanitizeWarehouseDashboardForAccess(rawDashboard, access);
 
   return (
     <div className="space-y-4 animate-in fade-in duration-500">
@@ -86,6 +102,8 @@ export default async function AlmacenPage() {
         data={dashboard}
         canCreate={canCreate}
         canUpdate={canUpdate}
+        initialTab={initialTab}
+        allowedTabs={access.allowedTabs}
       />
     </div>
   );

@@ -1,12 +1,12 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
+import { canAccessAnnouncementRecord } from "@/shared/application/auth/granular-view-access";
 import { getAnnouncementByIdUseCase } from "@/modules/announcement/application/announcement.use-cases";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { getCurrentSession } from "@/app/actions/auth";
 import { ParticiparClient } from "./components/participar-client";
 import { Badge } from "@/components/ui/badge";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import {
   isAsamblea,
@@ -20,7 +20,8 @@ interface PageProps {
 }
 
 export default async function ParticiparAsambleaPage({ params }: PageProps) {
-  await requirePageAccess([MODULES.CONVOCATORIAS, MODULES.CONVOCATORIAS_CONDOMINO]);
+  const adminSession = await readAdminSession();
+  if (!adminSession) redirect("/login");
 
   const { id, dateId } = await params;
 
@@ -55,6 +56,17 @@ export default async function ParticiparAsambleaPage({ params }: PageProps) {
   // 2. Fetch Convocatoria details
   const announcement = await getAnnouncementByIdUseCase.execute(id);
   if (!announcement) notFound();
+
+  const authorization = await getUserAuthorization();
+  const readAccess = canAccessAnnouncementRecord(
+    authorization,
+    { typeName: announcement.type?.name, subtypeName: announcement.subtype?.name },
+    "canRead",
+    { allowCondominoRead: true },
+  );
+  if (!readAccess.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(readAccess.target.moduleName ?? "Convocatorias")}`);
+  }
 
   // Find date session
   const dateSession = announcement.dates.find((d) => d.id === dateId);

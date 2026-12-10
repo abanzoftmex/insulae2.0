@@ -17,12 +17,12 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ListadoIngresosPage() {
-  await requirePageAccess(MODULES.COBROS);
+  await requirePageAccess(MODULES.INGRESOS_LISTADO);
 
   const permissions = await getUserPermissions();
-  const canCreate = hasPermission(permissions, MODULES.COBROS, "canCreate");
-  const canUpdate = hasPermission(permissions, MODULES.COBROS, "canUpdate");
-  const canDelete = hasPermission(permissions, MODULES.COBROS, "canDelete");
+  const canCreate = hasPermission(permissions, MODULES.INGRESOS_LISTADO, "canCreate");
+  const canUpdate = hasPermission(permissions, MODULES.INGRESOS_LISTADO, "canUpdate");
+  const canDelete = hasPermission(permissions, MODULES.INGRESOS_LISTADO, "canDelete");
 
   const condominium = await prisma.condominium.findFirst({
     where: { isActive: true },

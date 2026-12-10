@@ -69,6 +69,29 @@ model Condominium {
   warehouseItems               WarehouseItem[]
   warehouseMovements           WarehouseMovement[]
   warehouseSequences           WarehouseSequence[]
+  commonAreas                  CommonAreaCatalog[]
+  commonAreaAuthRoles          CommonAreaAuthRole[]
+  commonAreaUsageTypes         CommonAreaUsageType[]
+  commonAreaFolioSequence      CommonAreaFolioSequence?
+  commonAreaRequests           CommonAreaRequest[]
+  packageId                    String?
+  packageEnforcementEnabled    Boolean                                  @default(false)
+  package                      Package?                                 @relation(fields: [packageId], references: [id], onDelete: SetNull)
+
+  @@index([packageId])
+}
+
+model Package {
+  id           String        @id @default(uuid())
+  code         String        @unique
+  name         String
+  rank         Int           @unique
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  condominiums Condominium[]
+
+  @@index([isActive, rank])
 }
 
 model User {
@@ -123,6 +146,8 @@ model User {
   generatedGeneralAccessQrs      GeneralAccessQr[]                        @relation("GeneralAccessQrGeneratedBy")
   accessEntries                  AccessEntryLog[]                         @relation("AccessEntryPerson")
   registeredAccessEntries        AccessEntryLog[]                         @relation("AccessEntryGuard")
+  commonAreaRequests             CommonAreaRequest[]                      @relation("CommonAreaRequester")
+  commonAreaAuditLogs            CommonAreaRequestAuditLog[]              @relation("CommonAreaAuditActor")
 
   @@unique([condominiumId, legacyId])
   @@index([condominiumId])
@@ -149,13 +174,26 @@ model Role {
 }
 
 model ModuleCatalog {
-  id          String           @id @default(uuid())
-  legacyId    Int?             @unique
-  name        String
-  isActive    Boolean          @default(true)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  permissions RolePermission[]
+  id             String           @id @default(uuid())
+  legacyId       Int?             @unique
+  code           String?          @unique
+  name           String
+  displayName    String?
+  section        String?
+  groupName      String?
+  sortOrder      Int              @default(0)
+  minPackageRank Int?
+  isGlobal       Boolean          @default(false)
+  isImplemented  Boolean          @default(true)
+  isDeprecated   Boolean          @default(false)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  permissions    RolePermission[]
+
+  @@index([section, sortOrder])
+  @@index([isGlobal, minPackageRank])
+  @@index([isImplemented, isActive])
 }
 
 model RolePermission {
@@ -335,6 +373,7 @@ model PrivateArea {
   assignments              ResidentAssignment[]
   tickets                  Ticket[]
   accessEntryLogs          AccessEntryLog[]
+  commonAreaRequests       CommonAreaRequest[]
 
   @@unique([condominiumId, legacyId])
   @@index([condominiumId])
@@ -1605,4 +1644,159 @@ model WarehouseMovement {
   @@index([condominiumId, date(sort: Desc)])
   @@index([warehouseItemId, type])
   @@index([condominiumId, responsible])
+}
+
+enum CommonAreaRequestStatus {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+  CANCELADA
+  FINALIZADA
+}
+
+enum CommonAreaPaymentStatus {
+  PAGADO
+  PENDIENTE
+  RECHAZADO
+}
+
+enum CommonAreaRefundStatus {
+  OK
+  PENDIENTE
+  NO_APLICABLE
+}
+
+enum CommonAreaRequestSource {
+  ADMIN
+  MINISITIO
+}
+
+model CommonAreaAuthRole {
+  id            String              @id @default(uuid())
+  condominiumId String
+  name          String
+  isActive      Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  condominium   Condominium         @relation(fields: [condominiumId], references: [id])
+  commonAreas   CommonAreaCatalog[]
+  requests      CommonAreaRequest[]
+
+  @@unique([condominiumId, name])
+  @@index([condominiumId, isActive])
+}
+
+model CommonAreaUsageType {
+  id            String              @id @default(uuid())
+  condominiumId String
+  name          String
+  isActive      Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  condominium   Condominium         @relation(fields: [condominiumId], references: [id])
+  requests      CommonAreaRequest[]
+
+  @@unique([condominiumId, name])
+  @@index([condominiumId, isActive])
+}
+
+model CommonAreaCatalog {
+  id                String              @id @default(uuid())
+  condominiumId     String
+  locationName      String
+  name              String
+  defaultAuthRoleId String?
+  maxCapacity       Int?
+  feeAmount         Decimal?            @db.Decimal(12, 2)
+  depositAmount     Decimal?            @db.Decimal(12, 2)
+  allowedStartTime  String?
+  allowedEndTime    String?
+  usageRules        String?
+  isActive          Boolean             @default(true)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  condominium       Condominium         @relation(fields: [condominiumId], references: [id])
+  defaultAuthRole   CommonAreaAuthRole? @relation(fields: [defaultAuthRoleId], references: [id], onDelete: SetNull)
+  requests          CommonAreaRequest[]
+
+  @@unique([condominiumId, locationName, name])
+  @@index([condominiumId, isActive])
+  @@index([condominiumId, locationName])
+}
+
+model CommonAreaFolioSequence {
+  id            String      @id @default(uuid())
+  condominiumId String      @unique
+  lastNumber    Int         @default(0)
+  updatedAt     DateTime    @updatedAt
+  condominium   Condominium @relation(fields: [condominiumId], references: [id])
+}
+
+model CommonAreaRequest {
+  id                     String                      @id @default(uuid())
+  condominiumId          String
+  folio                  String
+  source                 CommonAreaRequestSource     @default(ADMIN)
+  idempotencyKey         String?
+  commonAreaId           String
+  locationSnapshot       String
+  commonAreaNameSnapshot String
+  usageTypeId            String?
+  usageTypeSnapshot      String?
+  privateAreaId          String?
+  privateAreaSnapshot    String?
+  requesterUserId        String?
+  requesterName          String
+  requesterContact       String?
+  requestDate            DateTime
+  usageDate              DateTime
+  startTime              String
+  endTime                String
+  attendeesCount         Int?
+  status                 CommonAreaRequestStatus     @default(PENDIENTE)
+  authRoleId             String?
+  authRoleSnapshot       String?
+  reviewDate             DateTime?
+  residentNotes          String?
+  adminNotes             String?
+  costAmount             Decimal?                    @db.Decimal(12, 2)
+  paymentStatus          CommonAreaPaymentStatus     @default(PENDIENTE)
+  depositAmount          Decimal?                    @db.Decimal(12, 2)
+  refundStatus           CommonAreaRefundStatus      @default(NO_APLICABLE)
+  createdByUserId        String?
+  updatedByUserId        String?
+  reviewedByUserId       String?
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+  condominium            Condominium                 @relation(fields: [condominiumId], references: [id])
+  commonArea             CommonAreaCatalog           @relation(fields: [commonAreaId], references: [id])
+  usageType              CommonAreaUsageType?        @relation(fields: [usageTypeId], references: [id], onDelete: SetNull)
+  privateArea            PrivateArea?                @relation(fields: [privateAreaId], references: [id], onDelete: SetNull)
+  requesterUser          User?                       @relation("CommonAreaRequester", fields: [requesterUserId], references: [id], onDelete: SetNull)
+  authRole               CommonAreaAuthRole?         @relation(fields: [authRoleId], references: [id], onDelete: SetNull)
+  auditLogs              CommonAreaRequestAuditLog[]
+
+  @@unique([condominiumId, folio])
+  @@unique([condominiumId, idempotencyKey])
+  @@index([condominiumId, usageDate])
+  @@index([condominiumId, commonAreaId, usageDate, status])
+  @@index([condominiumId, requesterUserId])
+  @@index([condominiumId, status])
+}
+
+model CommonAreaRequestAuditLog {
+  id          String            @id @default(uuid())
+  requestId   String
+  actorUserId String?
+  actorName   String
+  action      String
+  summary     String
+  changesJson Json?
+  createdAt   DateTime          @default(now())
+  request     CommonAreaRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actorUser   User?             @relation("CommonAreaAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt(sort: Desc)])
 }

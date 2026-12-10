@@ -23,6 +23,84 @@ import {
   assertValidRoleCreationName,
   assertValidRoleUpdate,
 } from "../domain/role-protection";
+import {
+  isMissingPhase1ACommercialSchemaError,
+  MASTER_RESTRICTED_CONVOCATORIA_CODES,
+  MASTER_RESTRICTED_CONVOCATORIA_NAMES,
+  normalizeAuthRoleName,
+} from "@/shared/application/auth/authorization-engine";
+
+type ModuleValidationRecord = {
+  id: string;
+  name: string;
+  code: string | null;
+  isActive: boolean;
+  isImplemented: boolean;
+  isDeprecated: boolean;
+};
+
+async function loadModulesForValidation(
+  tx: PrismaDbClient,
+  moduleIds: string[],
+): Promise<Map<string, ModuleValidationRecord>> {
+  if (moduleIds.length === 0) return new Map();
+  try {
+    const rows = await tx.moduleCatalog.findMany({
+      where: { id: { in: moduleIds } },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        isActive: true,
+        isImplemented: true,
+        isDeprecated: true,
+      },
+    });
+    return new Map(rows.map((m) => [m.id, m]));
+  } catch (error) {
+    if (!isMissingPhase1ACommercialSchemaError(error)) throw error;
+    const rows = await tx.moduleCatalog.findMany({
+      where: { id: { in: moduleIds } },
+      select: { id: true, name: true, isActive: true },
+    });
+    return new Map(
+      rows.map((m) => [
+        m.id,
+        { id: m.id, name: m.name, code: null, isActive: m.isActive, isImplemented: true, isDeprecated: false },
+      ]),
+    );
+  }
+}
+
+function sanitizeSubmittedPermissions(
+  roleName: string,
+  submitted: CreateRoleRequest["permissions"],
+  catalogById: Map<string, ModuleValidationRecord>,
+): CreateRoleRequest["permissions"] {
+  const isMaster = normalizeAuthRoleName(roleName) === "master";
+  const deduped = new Map<string, CreateRoleRequest["permissions"][number]>();
+
+  for (const perm of submitted) {
+    const mod = catalogById.get(perm.moduleId);
+    // Nunca persistir permisos operativos sobre módulos inexistentes, inactivos, futuros o deprecados.
+    if (!mod || !mod.isActive || !mod.isImplemented || mod.isDeprecated) continue;
+
+    const isMasterRestricted =
+      isMaster &&
+      (MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(mod.name) ||
+        (mod.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false));
+
+    deduped.set(perm.moduleId, {
+      moduleId: perm.moduleId,
+      canCreate: Boolean(perm.canCreate),
+      canUpdate: isMasterRestricted ? false : Boolean(perm.canUpdate),
+      canRead: Boolean(perm.canRead),
+      canDelete: Boolean(perm.canDelete),
+    });
+  }
+
+  return Array.from(deduped.values());
+}
 
 type PrismaDbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -57,10 +135,19 @@ export class PrismaRoleRepository implements IRoleRepository {
   }
 
   async findModules(): Promise<ModuleCatalog[]> {
-    return this.prisma.moduleCatalog.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    });
+    try {
+      return await this.prisma.moduleCatalog.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      });
+    } catch (error) {
+      if (!isMissingPhase1ACommercialSchemaError(error)) throw error;
+      return this.prisma.moduleCatalog.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+        select: { id: true, legacyId: true, name: true, isActive: true },
+      });
+    }
   }
 
   async create(req: CreateRoleRequest): Promise<Role> {
@@ -75,6 +162,16 @@ export class PrismaRoleRepository implements IRoleRepository {
         ? assertValidRoleHexColor(req.color)
         : pickSuggestedRoleColor(existingRoles.map((r) => r.color));
 
+      const catalogById = await loadModulesForValidation(
+        tx,
+        Array.from(new Set(req.permissions.map((p) => p.moduleId))),
+      );
+      const sanitizedPermissions = sanitizeSubmittedPermissions(
+        validName,
+        req.permissions,
+        catalogById,
+      );
+
       const role = await tx.role.create({
         data: {
           condominiumId: req.condominiumId,
@@ -83,12 +180,13 @@ export class PrismaRoleRepository implements IRoleRepository {
           description: req.description?.trim() || null,
           color: validColor,
           permissions: {
-            create: req.permissions.map((p) => ({
+            create: sanitizedPermissions.map((p) => ({
               moduleId: p.moduleId,
               canCreate: p.canCreate,
               canUpdate: p.canUpdate,
               canRead: p.canRead,
               canDelete: p.canDelete,
+              isActive: true,
             })),
           },
         },
@@ -133,25 +231,52 @@ export class PrismaRoleRepository implements IRoleRepository {
         },
       });
 
-      await tx.rolePermission.deleteMany({
-        where: { roleId: req.id },
-      });
+      // Guardado selectivo y aditivo (Fase 3):
+      // NUNCA borrar filas RolePermission no representadas (módulos futuros, globales, deprecados o históricos).
+      const catalogById = await loadModulesForValidation(
+        tx,
+        Array.from(new Set(req.permissions.map((p) => p.moduleId))),
+      );
+      const effectiveRoleName =
+        normalizeAuthRoleName(existing.name) === "master" ? existing.name : validName;
+      const sanitizedPermissions = sanitizeSubmittedPermissions(
+        effectiveRoleName,
+        req.permissions,
+        catalogById,
+      );
 
-      await tx.rolePermission.createMany({
-        data: req.permissions.map((p) => ({
-          roleId: req.id,
-          moduleId: p.moduleId,
-          canCreate: p.canCreate,
-          canUpdate: p.canUpdate,
-          canRead: p.canRead,
-          canDelete: p.canDelete,
-        })),
-      });
+      for (const perm of sanitizedPermissions) {
+        await tx.rolePermission.upsert({
+          where: {
+            roleId_moduleId: {
+              roleId: req.id,
+              moduleId: perm.moduleId,
+            },
+          },
+          create: {
+            roleId: req.id,
+            moduleId: perm.moduleId,
+            canCreate: perm.canCreate,
+            canUpdate: perm.canUpdate,
+            canRead: perm.canRead,
+            canDelete: perm.canDelete,
+            isActive: true,
+          },
+          update: {
+            canCreate: perm.canCreate,
+            canUpdate: perm.canUpdate,
+            canRead: perm.canRead,
+            canDelete: perm.canDelete,
+            isActive: true,
+          },
+        });
+      }
 
       const updatedRole = await tx.role.findUnique({
         where: { id: req.id },
         include: {
           permissions: {
+            where: { isActive: true, module: { isActive: true } },
             include: { module: true },
           },
         },

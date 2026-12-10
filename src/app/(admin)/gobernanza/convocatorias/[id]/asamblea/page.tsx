@@ -1,5 +1,5 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
+import { canAccessAnnouncementRecord } from "@/shared/application/auth/granular-view-access";
 import { getAnnouncementByIdUseCase } from "@/modules/announcement/application/announcement.use-cases";
 import { getTopicsActionSummary } from "@/app/(admin)/gobernanza/convocatorias/_lib/governance-terms";
 import { Badge } from "@/components/ui/badge";
@@ -15,12 +15,23 @@ interface PageProps {
 }
 
 export default async function AsambleaLauncherPage({ params }: PageProps) {
-  await requirePageAccess(MODULES.CONVOCATORIAS, "canUpdate");
+  const session = await readAdminSession();
+  if (!session) redirect("/login");
 
   const { id } = await params;
 
   const announcement = await getAnnouncementByIdUseCase.execute(id);
   if (!announcement) notFound();
+
+  const authorization = await getUserAuthorization();
+  const updateAccess = canAccessAnnouncementRecord(
+    authorization,
+    { typeName: announcement.type?.name, subtypeName: announcement.subtype?.name },
+    "canUpdate",
+  );
+  if (!updateAccess.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(updateAccess.target.moduleName ?? "Convocatorias")}`);
+  }
 
   // If there is only one date called session, bypass select screen and launch immediately
   if (announcement.dates.length === 1) {

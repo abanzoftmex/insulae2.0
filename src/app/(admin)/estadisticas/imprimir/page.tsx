@@ -43,7 +43,7 @@ function firstParam(value: string | string[] | undefined): string | null {
 }
 
 export default async function EstadisticasImprimirPage({ searchParams }: PageProps) {
-  await requirePageAccess(MODULES.REPORTE_CONDOMINIO);
+  await requirePageAccess(MODULES.ESTADISTICAS);
 
   const params = (await searchParams) ?? {};
   const filters = {

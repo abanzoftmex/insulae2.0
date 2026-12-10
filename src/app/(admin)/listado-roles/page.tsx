@@ -6,6 +6,7 @@ import { GetModulesUseCase, GetRolesUseCase } from "@/modules/role/application/r
 import { RoleList } from "./components/role-list";
 import { getUserPermissions, hasPermission } from "@/shared/application/auth/permissions";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
 import { Badge } from "@/components/ui/badge";
 import type { Metadata } from "next";
@@ -57,6 +58,21 @@ export default async function RolesPage() {
               {condominium.name} · Roles y permisos de usuarios del sistema.
             </p>
           </div>
+        </div>
+
+        <div className="inline-flex items-center rounded-full border border-line bg-white p-1 shadow-xs self-start md:self-end shrink-0">
+          <Link
+            href="/listado-roles"
+            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-brand text-white shadow-xs"
+          >
+            Roles y Permisos
+          </Link>
+          <Link
+            href="/paquetes-comerciales"
+            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest text-ink-soft hover:text-brand transition-colors"
+          >
+            Paquetes Comerciales
+          </Link>
         </div>
       </div>
       <RoleList 

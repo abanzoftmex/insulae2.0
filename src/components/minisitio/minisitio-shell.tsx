@@ -19,6 +19,7 @@ import {
   User,
   Menu,
   X,
+  CalendarDays,
   MailPlus,
   LogOut,
   Settings,
@@ -76,6 +77,7 @@ const ROUTE_TITLES: [RegExp, string][] = [
   [/^\/notificaciones$/, "Notificaciones"],
   [/^\/experiencias$/, "Experiencias"],
   [/^\/tickets$/, "Solicitudes y reportes"],
+  [/^\/areas-comunes$/, "Áreas comunes"],
   [/^\/mi-perfil$/, "Mi Perfil"],
   [/^\/reglamentos$/, "Documentos Condominales"],
   [/^\/campos-contacto$/, "Números de Emergencia"],
@@ -271,6 +273,12 @@ export function MinisitioShell({
       href: msPath("/tickets"),
       icon: MailPlus,
       current: currentPath === "/tickets",
+    },
+    {
+      name: "Áreas comunes",
+      href: msPath("/areas-comunes"),
+      icon: CalendarDays,
+      current: currentPath === "/areas-comunes",
     },
     {
       name: "Aviso de privacidad",

@@ -42,6 +42,26 @@ export const MODULES = {
   GUARDIAS: "Guardias",
   ENTRADAS_Y_SALIDAS: "Entradas y salidas",
   ENTRADA_QR: "ENTRADA QR",
+  AREAS_COMUNES: "Áreas comunes",
+  // Módulos granulares por vista (Fase 1A / Fase 4)
+  ESTADISTICAS: "Estadísticas",
+  INGRESOS_LISTADO: "Ingresos - Listado",
+  ALMACEN_MOVIMIENTOS: "Almacén - Entradas y salidas",
+  ALMACEN_VALES: "Almacén - Vale de entradas y salidas",
+  CUOTAS_EXTRAORDINARIAS: "Cuotas Extraordinarias",
+  ASAMBLEAS: "Asambleas",
+  REUNIONES_TRABAJO: "Reuniones de trabajo",
+} as const;
+
+export const GRANULAR_MODULE_CODES = {
+  ESTADISTICAS: "financiero.estadisticas",
+  INGRESOS_LISTADO: "financiero.ingresos_listado",
+  ALMACEN_MOVIMIENTOS: "financiero.almacen_movimientos",
+  ALMACEN_VALES: "financiero.almacen_vales",
+  CUOTAS_EXTRAORDINARIAS: "financiero.cobranza_extraordinarias",
+  CONVOCATORIAS: "gobernanza.convocatorias",
+  ASAMBLEAS: "gobernanza.asambleas",
+  REUNIONES_TRABAJO: "gobernanza.reuniones_trabajo",
 } as const;
 
 export type ModuleName = (typeof MODULES)[keyof typeof MODULES];

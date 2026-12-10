@@ -15,7 +15,16 @@ export interface Role {
 export interface ModuleCatalog {
   id: string;
   legacyId: number | null;
+  code?: string | null;
   name: string;
+  displayName?: string | null;
+  section?: string | null;
+  groupName?: string | null;
+  sortOrder?: number;
+  minPackageRank?: number | null;
+  isGlobal?: boolean;
+  isImplemented?: boolean;
+  isDeprecated?: boolean;
   isActive: boolean;
 }
 

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   // El middleware no cubre /api: sin esto, cualquiera descargaba correos y teléfonos de los propietarios.
-  const denied = await apiAccessDenied(MODULES.REPORTE_CONDOMINIO);
+  const denied = await apiAccessDenied(MODULES.ESTADISTICAS);
   if (denied) return denied;
 
   const { searchParams } = request.nextUrl;

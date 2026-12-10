@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Edit2, Minus, Search, ShieldCheck, X } from "lucide-react";
 import type { ModuleCatalog, Role } from "@/modules/role/domain/role.types";
@@ -9,6 +9,18 @@ import {
   summarizeRolePermissions,
 } from "@/modules/role/domain/role-permissions-summary";
 import { isReservedSystemRole } from "@/modules/role/domain/role-protection";
+import {
+  MASTER_RESTRICTED_CONVOCATORIA_CODES,
+  MASTER_RESTRICTED_CONVOCATORIA_NAMES,
+  normalizeAuthRoleName,
+} from "@/shared/application/auth/authorization-engine";
+import {
+  OFFICIAL_PACKAGE_SECTIONS,
+  getModuleDisplayName,
+  getModuleLegacyLabel,
+  partitionCatalogModules,
+  resolveModulePackageTier,
+} from "@/shared/application/auth/module-catalog-presentation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/utils/cn";
@@ -69,9 +81,16 @@ export function RolePermissionsModal({
     }
   }, [isOpen]);
 
+  const { activeCatalog, operationalModules, futureModules } = useMemo(
+    () => partitionCatalogModules(modules),
+    [modules],
+  );
+
+  const isMasterRole = normalizeAuthRoleName(role?.name ?? "") === "master";
+
   const summary = useMemo(
-    () => summarizeRolePermissions(role?.permissions, modules, role?.isActive ?? false),
-    [role, modules]
+    () => summarizeRolePermissions(role?.permissions, operationalModules, role?.isActive ?? false),
+    [role, operationalModules]
   );
 
   const permByModuleId = useMemo(
@@ -79,19 +98,27 @@ export function RolePermissionsModal({
     [role]
   );
 
-  const rows = useMemo(() => {
+  const sections = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return modules
-      .filter((mod) => mod.isActive)
+    const mapped = activeCatalog
       .map((mod) => {
-        const perm = role?.isActive ? permByModuleId.get(mod.id) : undefined;
+        const isFuture = mod.isImplemented === false;
+        const perm = !isFuture && role?.isActive ? permByModuleId.get(mod.id) : undefined;
+        const isMasterRestrictedUpdate =
+          isMasterRole &&
+          (MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(mod.name) ||
+            (mod.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false));
         const canRead = Boolean(perm?.canRead);
         const canCreate = Boolean(perm?.canCreate);
-        const canUpdatePerm = Boolean(perm?.canUpdate);
+        const canUpdatePerm = isMasterRestrictedUpdate ? false : Boolean(perm?.canUpdate);
         const canDelete = Boolean(perm?.canDelete);
         const hasAny = canRead || canCreate || canUpdatePerm || canDelete;
         return {
           module: mod,
+          displayName: getModuleDisplayName(mod),
+          legacyLabel: getModuleLegacyLabel(mod),
+          pkgBadge: resolveModulePackageTier(mod),
+          isFuture,
           canRead,
           canCreate,
           canUpdate: canUpdatePerm,
@@ -100,8 +127,44 @@ export function RolePermissionsModal({
         };
       })
       .filter((row) => (showAllModules ? true : row.hasAny))
-      .filter((row) => !term || row.module.name.toLowerCase().includes(term));
-  }, [modules, permByModuleId, role?.isActive, showAllModules, search]);
+      .filter((row) => {
+        if (!term) return true;
+        return (
+          row.displayName.toLowerCase().includes(term) ||
+          row.module.name.toLowerCase().includes(term) ||
+          (row.module.section?.toLowerCase().includes(term) ?? false) ||
+          (row.module.groupName?.toLowerCase().includes(term) ?? false)
+        );
+      });
+
+    const bySection = new Map<string, typeof mapped>();
+    const ungrouped: typeof mapped = [];
+    for (const item of mapped) {
+      const sec = item.module.section;
+      if (sec && (OFFICIAL_PACKAGE_SECTIONS as readonly string[]).includes(sec)) {
+        const list = bySection.get(sec) ?? [];
+        list.push(item);
+        bySection.set(sec, list);
+      } else {
+        ungrouped.push(item);
+      }
+    }
+
+    const ordered: Array<{ title: string; items: typeof mapped }> = [];
+    for (const sec of OFFICIAL_PACKAGE_SECTIONS) {
+      const items = (bySection.get(sec) ?? []).sort(
+        (a, b) => (a.module.sortOrder ?? 0) - (b.module.sortOrder ?? 0) || a.displayName.localeCompare(b.displayName, "es"),
+      );
+      if (items.length > 0) ordered.push({ title: sec, items });
+    }
+    if (ungrouped.length > 0) {
+      ordered.push({
+        title: "OTROS MÓDULOS",
+        items: ungrouped.sort((a, b) => a.displayName.localeCompare(b.displayName, "es")),
+      });
+    }
+    return ordered;
+  }, [activeCatalog, isMasterRole, permByModuleId, role?.isActive, showAllModules, search]);
 
   return (
     <dialog
@@ -139,7 +202,7 @@ export function RolePermissionsModal({
               </div>
               <p className="mt-0.5 text-xs text-ink-soft">
                 {role?.isActive
-                  ? `${summary.totalGranted} de ${summary.maxPermissions} permisos habilitados (${summary.totalModules} módulos × 4 acciones) en ${summary.modulesWithAccess} módulo${summary.modulesWithAccess !== 1 ? "s" : ""}.`
+                  ? `${summary.totalGranted} de ${summary.maxPermissions} permisos CRUD (${summary.totalModules} módulos operativos × 4 acciones) en ${summary.modulesWithAccess} módulo${summary.modulesWithAccess !== 1 ? "s" : ""}${futureModules.length > 0 ? ` · ${activeCatalog.length} en catálogo (${futureModules.length} próximos)` : ""}.`
                   : "Este rol está inactivo; todos sus permisos se encuentran deshabilitados."}
               </p>
             </div>
@@ -209,7 +272,7 @@ export function RolePermissionsModal({
                     : "text-ink-soft hover:text-ink"
                 )}
               >
-                Todos ({summary.totalModules})
+                Catálogo ({activeCatalog.length})
               </button>
             </div>
 
@@ -232,7 +295,7 @@ export function RolePermissionsModal({
 
         {/* Permissions Table */}
         <div className="flex-1 overflow-y-auto">
-          {rows.length === 0 ? (
+          {sections.length === 0 ? (
             <div className="py-12 px-5 text-center text-xs text-ink-soft">
               {role?.isActive
                 ? "Este rol no tiene módulos con permisos habilitados que coincidan con el filtro."
@@ -244,6 +307,9 @@ export function RolePermissionsModal({
                 <tr>
                   <th scope="col" className="px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-brand">
                     Módulo
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-center text-[10px] font-bold uppercase tracking-widest text-ink-soft/75">
+                    Paquete
                   </th>
                   <th scope="col" className="px-3 py-2.5 text-center text-[10px] font-bold uppercase tracking-widest text-ink-soft/75">
                     Leer
@@ -260,25 +326,65 @@ export function RolePermissionsModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60 text-xs">
-                {rows.map((row) => (
-                  <tr key={row.module.id} className="hover:bg-canvas/40 transition-colors">
-                    <td className="px-4 py-2.5 font-semibold text-ink">
-                      {row.module.name}
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <PermissionFlag granted={row.canRead} label={`Leer en ${row.module.name}`} />
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <PermissionFlag granted={row.canCreate} label={`Crear en ${row.module.name}`} />
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <PermissionFlag granted={row.canUpdate} label={`Editar en ${row.module.name}`} />
-                    </td>
-                    <td className="px-3 py-2.5 text-center">
-                      <PermissionFlag granted={row.canDelete} label={`Eliminar en ${row.module.name}`} />
-                    </td>
-                  </tr>
-                ))}
+                {sections.map((sec) => {
+                  let lastGroup: string | null = null;
+                  return (
+                    <Fragment key={sec.title}>
+                      <tr className="bg-[#243741] text-white">
+                        <td colSpan={6} className="px-4 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em]">
+                          {sec.title}
+                        </td>
+                      </tr>
+                      {sec.items.map((row) => {
+                        const showGroup = Boolean(row.module.groupName && row.module.groupName !== lastGroup);
+                        lastGroup = row.module.groupName ?? null;
+                        return (
+                          <Fragment key={row.module.id}>
+                            {showGroup && (
+                              <tr className="bg-canvas/50">
+                                <td colSpan={6} className="px-4 py-1 text-[10px] font-extrabold text-brand tracking-wide">
+                                  {row.module.groupName}
+                                </td>
+                              </tr>
+                            )}
+                            <tr className={row.isFuture ? "bg-canvas/20 opacity-75" : "hover:bg-canvas/40 transition-colors"}>
+                              <td className={`py-2.5 pr-4 ${row.module.groupName ? "pl-7" : "pl-4"}`}>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold text-ink">{row.displayName}</span>
+                                  {row.isFuture && (
+                                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-700">
+                                      Próximamente
+                                    </span>
+                                  )}
+                                </div>
+                                {row.legacyLabel && (
+                                  <div className="text-[10px] text-ink-soft/70">{row.legacyLabel}</div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${row.pkgBadge.badgeClassName}`}>
+                                  {row.pkgBadge.tierLabel}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <PermissionFlag granted={row.canRead} label={`Leer en ${row.displayName}`} />
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <PermissionFlag granted={row.canCreate} label={`Crear en ${row.displayName}`} />
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <PermissionFlag granted={row.canUpdate} label={`Editar en ${row.displayName}`} />
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <PermissionFlag granted={row.canDelete} label={`Eliminar en ${row.displayName}`} />
+                              </td>
+                            </tr>
+                          </Fragment>
+                        );
+                      })}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           )}

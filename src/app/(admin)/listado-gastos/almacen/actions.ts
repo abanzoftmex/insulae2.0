@@ -28,7 +28,7 @@ export async function updateWarehouseItemAction(
   input: UpdateWarehouseItemInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await assertPermission(MODULES.GASTOS, "canUpdate");
+    await assertPermission(MODULES.ALMACEN_MOVIMIENTOS, "canUpdate");
     const condoId = await getActiveCondominiumId();
     await updateWarehouseItemOperationalFields(warehouseItemId, input, condoId);
     revalidatePath("/listado-gastos/almacen");
@@ -48,7 +48,7 @@ export async function toggleWarehouseFixedAssetAction(
   isFixedAsset: boolean,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await assertPermission(MODULES.GASTOS, "canUpdate");
+    await assertPermission(MODULES.ALMACEN_MOVIMIENTOS, "canUpdate");
     const condoId = await getActiveCondominiumId();
     await toggleWarehouseItemFixedAsset(warehouseItemId, isFixedAsset, condoId);
     revalidatePath("/listado-gastos/almacen");
@@ -67,7 +67,7 @@ export async function createWarehouseMovementAction(
   input: CreateWarehouseMovementInput,
 ): Promise<{ ok: true; folio: string } | { ok: false; error: string }> {
   try {
-    await assertPermission(MODULES.GASTOS, "canCreate");
+    await assertPermission(MODULES.ALMACEN_MOVIMIENTOS, "canCreate");
     const [condoId, session] = await Promise.all([
       getActiveCondominiumId(),
       readAdminSession(),

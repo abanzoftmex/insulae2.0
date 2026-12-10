@@ -33,7 +33,7 @@ export async function createIncomeAction(input: {
   privateAreaId?: string;
 }) {
   try {
-    await assertPermission(MODULES.COBROS, "canCreate");
+    await assertPermission(MODULES.INGRESOS_LISTADO, "canCreate");
     const condoId = await getCondominiumId();
     const saveInput: SaveIncomeInput = {
       date: new Date(input.date),
@@ -78,7 +78,7 @@ export async function updateIncomeAction(
   },
 ) {
   try {
-    await assertPermission(MODULES.COBROS, "canUpdate");
+    await assertPermission(MODULES.INGRESOS_LISTADO, "canUpdate");
     const current = await prisma.income.findUnique({
       where: { id },
       select: { externalSource: true, amount: true, date: true },
@@ -118,7 +118,7 @@ export async function updateIncomeAction(
 
 export async function deleteIncomeAction(id: string) {
   try {
-    await assertPermission(MODULES.COBROS, "canDelete");
+    await assertPermission(MODULES.INGRESOS_LISTADO, "canDelete");
     await deleteIncomeUseCase.execute(id);
     revalidateIncomePaths();
     return { success: true };

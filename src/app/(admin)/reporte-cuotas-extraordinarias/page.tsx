@@ -140,7 +140,7 @@ interface PageProps {
 }
 
 export default async function ReporteCuotasExtraordinariasPage({ searchParams }: PageProps) {
-  await requirePageAccess(MODULES.COBROS);
+  await requirePageAccess(MODULES.CUOTAS_EXTRAORDINARIAS);
 
   const params = await searchParams;
   const currentYear = new Date().getFullYear();

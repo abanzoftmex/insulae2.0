@@ -1,27 +1,11 @@
 import { prisma } from "@/shared/infrastructure/db/prisma";
-import { MODULES } from "@/shared/application/auth/modules";
-import { normalizeRoleLabel } from "@/shared/application/auth/condomino-access";
 import {
-  hasPermission,
-  type UserPermissions,
-} from "@/shared/application/auth/permission-utils";
+  evaluateGeneralQrAdminAccess,
+  hasAdministrativeRole,
+} from "@/shared/application/auth/authorization-engine";
+import { type UserPermissions } from "@/shared/application/auth/permission-utils";
 
-/**
- * Determina si un conjunto de nombres de rol corresponde a un perfil administrativo
- * autorizado para operar herramientas de administración del QR general.
- */
-export function hasAdministrativeRole(roleNames: string[]): boolean {
-  return roleNames.some((name) => {
-    const normalized = normalizeRoleLabel(name);
-    return (
-      normalized === "master" ||
-      normalized.includes("admin") ||
-      normalized.includes("supervis") ||
-      normalized.includes("geren") ||
-      normalized.includes("direc")
-    );
-  });
-}
+export { hasAdministrativeRole };
 
 /**
  * Determina si el usuario autenticado puede acceder a las herramientas administrativas
@@ -40,33 +24,29 @@ export async function canAccessGeneralQrAdmin(
   userId: string,
   permissions: UserPermissions,
 ): Promise<boolean> {
-  if (!hasPermission(permissions, MODULES.GUARDIAS, "canUpdate")) {
-    return false;
-  }
-
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       isActive: true,
       userType: true,
+      condominiumId: true,
       userRoles: {
         where: { role: { isActive: true, legacyIdGral: 0 } },
-        select: { role: { select: { name: true } } },
+        select: { role: { select: { name: true, condominiumId: true } } },
       },
     },
   });
 
   if (!user || !user.isActive) return false;
-  if (user.userType === "ADMIN") return true;
 
-  const activeAdminRoleNames = user.userRoles.map((ur) => ur.role.name);
-  if (hasAdministrativeRole(activeAdminRoleNames)) {
-    return true;
-  }
+  const activeAdminRoleNames = user.userRoles
+    .filter((ur) => ur.role.condominiumId === user.condominiumId)
+    .map((ur) => ur.role.name);
 
-  if (hasPermission(permissions, MODULES.ROLES, "canRead")) {
-    return true;
-  }
-
-  return false;
+  return evaluateGeneralQrAdminAccess({
+    isUserActive: user.isActive,
+    userType: user.userType,
+    adminRoleNames: activeAdminRoleNames,
+    effectivePermissions: permissions,
+  });
 }

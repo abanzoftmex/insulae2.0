@@ -80,7 +80,7 @@ function parseExcelDate(val: any): Date | null {
 
 export async function importIncomesAction(rows: ImportRow[]) {
   try {
-    await assertPermission(MODULES.COBROS, "canCreate");
+    await assertPermission(MODULES.INGRESOS_LISTADO, "canCreate");
     const condo = await prisma.condominium.findFirst({
       where: { isActive: true },
       select: { id: true },

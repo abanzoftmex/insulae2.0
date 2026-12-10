@@ -1,5 +1,5 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
+import { canAccessAnnouncementRecord } from "@/shared/application/auth/granular-view-access";
 import { getAnnouncementByIdUseCase } from "@/modules/announcement/application/announcement.use-cases";
 import { getAnnouncementFormDataUseCase } from "@/modules/announcement/application/get-form-data.use-case";
 import { prisma } from "@/shared/infrastructure/db/prisma";
@@ -11,20 +11,31 @@ import {
 } from "@/app/(admin)/gobernanza/convocatorias/_lib/governance-terms";
 import { Badge } from "@/components/ui/badge";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 interface PageProps {
   params: Promise<{ id: string; dateId: string }>;
 }
 
 export default async function AsambleaDashboardPage({ params }: PageProps) {
-  await requirePageAccess(MODULES.CONVOCATORIAS, "canUpdate");
+  const session = await readAdminSession();
+  if (!session) redirect("/login");
 
   const { id, dateId } = await params;
 
   // 1. Fetch Convocatoria details
   const announcement = await getAnnouncementByIdUseCase.execute(id);
   if (!announcement) notFound();
+
+  const authorization = await getUserAuthorization();
+  const updateAccess = canAccessAnnouncementRecord(
+    authorization,
+    { typeName: announcement.type?.name, subtypeName: announcement.subtype?.name },
+    "canUpdate",
+  );
+  if (!updateAccess.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(updateAccess.target.moduleName ?? "Convocatorias")}`);
+  }
 
   // Find current date session
   const dateSession = announcement.dates.find(d => d.id === dateId);

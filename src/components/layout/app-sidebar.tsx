@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -18,6 +19,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   BookUser,
   Building2,
+  CalendarDays,
   ChartColumn,
   ChartPie,
   ChevronDown,
@@ -25,24 +27,26 @@ import {
   ChevronRight,
   ClipboardList,
   Coins,
+  CreditCard,
+  FileSpreadsheet,
   HandCoins,
   Headset,
   House,
   KeyRound,
   LandPlot,
   Landmark,
+  LogIn,
   LogOut,
   MapPinHouse,
   Megaphone,
+  Package,
   QrCode,
-  ReceiptText,
   RefreshCw,
   ScrollText,
   Search,
   ShieldCheck,
   TrendingDown,
   TrendingUp,
-  TriangleAlert,
   Trees,
   UsersRound,
   Vote,
@@ -56,13 +60,19 @@ import { usePermissions } from "@/components/providers/permissions-provider";
 // Modelo de navegación
 // ─────────────────────────────────────────────────────────────────────────────
 
-type NavSubItem = { label: string; href: string; requiredModule?: string };
+type NavSubItem = {
+  label: string;
+  href?: string;
+  requiredModule?: string;
+  pending?: boolean;
+};
 
 type NavItem = {
   label: string;
   href?: string;
   icon: LucideIcon | ElementType;
   requiredModule?: string;
+  pending?: boolean;
   items?: NavSubItem[];
 };
 
@@ -75,63 +85,157 @@ type NavSection = {
 
 export const NAV_SECTIONS: NavSection[] = [
   {
-    title: "Gestión",
-    glyph: Trees,
+    title: "DESARROLLO INMOBILIARIO",
+    glyph: Building2,
     items: [
       { label: "Inicio", href: "/", icon: House },
-      { label: "Estadísticas", href: "/estadisticas", icon: ChartColumn, requiredModule: "Reporte condominio" },
       {
-        label: "Condominio",
+        label: "Administración- Condominio",
         icon: Building2,
         items: [
-          { label: "Reporte de uso de suelo", href: "/reporte-condominio", requiredModule: "Reporte condominio" },
-          { label: "Configuración", href: "/condominio", requiredModule: "Condominio" },
-          { label: "Estructura Condominal", href: "/estructura-condominal", requiredModule: "Estructura condominal" },
+          {
+            label: "Reporte uso de suelo",
+            href: "/reporte-condominio",
+            requiredModule: "Reporte condominio",
+          },
+          {
+            label: "Configuración (datos generales del condominio)",
+            href: "/condominio",
+            requiredModule: "Condominio",
+          },
+          {
+            label: "Estructura Condominal (organigrama)",
+            href: "/estructura-condominal",
+            requiredModule: "Estructura condominal",
+          },
         ],
       },
-      { label: "Directorio de Personas", href: "/directorio", icon: BookUser, requiredModule: "Directorio" },
-      { label: "Directorio de sitios", href: "/contactos", icon: MapPinHouse, requiredModule: "Contactos" },
-      { label: "Reglamentos y Documentos", href: "/reglamentos", icon: ScrollText, requiredModule: "Reglamentos" },
+      {
+        label: "Áreas privativas y comunes",
+        icon: LandPlot,
+        items: [
+          {
+            label: "Listado (inventario de áreas)",
+            href: "/areas-privativas",
+            requiredModule: "Areas privativas",
+          },
+          {
+            label: "Inventario de seguridad",
+            href: "/listado-seguridad",
+            requiredModule: "Áreas Privativas para caseta de seguridad",
+          },
+          {
+            label: "Inventario de zonas",
+            href: "/listado-zonas",
+            requiredModule: "Barrios",
+          },
+          {
+            label: "Inventario de usos de suelo",
+            href: "/listado-usos-suelo",
+            requiredModule: "Usos de suelo",
+          },
+        ],
+      },
     ],
   },
   {
-    title: "Administración",
-    glyph: House,
+    title: "GESTIÓN",
+    glyph: Trees,
     items: [
       {
-        label: "Áreas Privativas",
-        icon: LandPlot,
-        items: [
-          { label: "Listado", href: "/areas-privativas", requiredModule: "Areas privativas" },
-          { label: "Seguridad", href: "/listado-seguridad", requiredModule: "Áreas Privativas para caseta de seguridad" },
-          { label: "Barrios", href: "/listado-zonas", requiredModule: "Barrios" },
-          { label: "Usos de Suelo", href: "/listado-usos-suelo", requiredModule: "Usos de suelo" },
-        ],
+        label: "Directorio de Personas",
+        href: "/directorio",
+        icon: BookUser,
+        requiredModule: "Directorio",
       },
       {
-        label: "Atención",
+        label: "Directorio de sitios",
+        href: "/contactos",
+        icon: MapPinHouse,
+        requiredModule: "Contactos",
+      },
+      {
+        label: "Reglamentos y Documentos",
+        href: "/reglamentos",
+        icon: ScrollText,
+        requiredModule: "Reglamentos",
+      },
+      {
+        label: "Solicitudes y reportes",
         icon: Headset,
         items: [
           { label: "Tickets", href: "/tickets", requiredModule: "Tickets" },
-          { label: "Departamentos", href: "/departamentos-tickets", requiredModule: "Departamentos tickets" },
-          { label: "Notificaciones", href: "/notificaciones", requiredModule: "Notificaciones" },
-          { label: "Categorías", href: "/categorias-notificacion", requiredModule: "Categorías notificaciones" },
+          {
+            label: "Departamentos",
+            href: "/departamentos-tickets",
+            requiredModule: "Departamentos tickets",
+          },
+          {
+            label: "Notificaciones",
+            href: "/notificaciones",
+            requiredModule: "Notificaciones",
+          },
+          {
+            label: "Categorías",
+            href: "/categorias-notificacion",
+            requiredModule: "Categorías notificaciones",
+          },
+        ],
+      },
+      {
+        label: "Calendario de actividades",
+        icon: CalendarDays,
+        items: [
+          {
+            label: "Reservaciones de áreas comunes",
+            href: "/areas-comunes",
+            requiredModule: "Áreas comunes",
+          },
+          {
+            label: "Lista de pendientes",
+            pending: true,
+            requiredModule: "Áreas comunes",
+          },
         ],
       },
     ],
   },
   {
-    title: "Financiero",
+    title: "FINANCIERO",
     glyph: Coins,
     items: [
-      { label: "Resumen", href: "/resumen-financiero", icon: ChartPie, requiredModule: "Resumen financiero" },
+      {
+        label: "Resumen",
+        href: "/resumen-financiero",
+        icon: ChartPie,
+        requiredModule: "Resumen financiero",
+      },
+      {
+        label: "Estadísticas",
+        href: "/estadisticas",
+        icon: ChartColumn,
+        requiredModule: "Estadísticas",
+      },
       {
         label: "Ingresos",
         icon: TrendingUp,
         items: [
-          { label: "Listado", href: "/listado-ingresos", requiredModule: "Cobros" },
-          { label: "Estructura", href: "/listado-estructura-otros-ingresos", requiredModule: "Otros ingresos" },
-          { label: "Cobros Masivos", href: "/cobros-masivos", requiredModule: "Cobros masivos" },
+          { label: "Listado", href: "/listado-ingresos", requiredModule: "Ingresos - Listado" },
+          {
+            label: "Estructura",
+            href: "/listado-estructura-otros-ingresos",
+            requiredModule: "Otros ingresos",
+          },
+          {
+            label: "Cobros Masivos",
+            href: "/cobros-masivos",
+            requiredModule: "Cobros masivos",
+          },
+          {
+            label: "Sanciones",
+            href: "/sanciones",
+            requiredModule: "Catálogo de sanciones",
+          },
         ],
       },
       {
@@ -139,39 +243,160 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: TrendingDown,
         items: [
           { label: "Gastos", href: "/listado-gastos", requiredModule: "Gastos" },
-          { label: "Presupuestos", href: "/presupuestos", requiredModule: "Presupuesto" },
-          { label: "Estructura Presupuestal", href: "/listado-estructura-presupuesto", requiredModule: "Estructura Presupuesto" },
+          {
+            label: "Presupuestos",
+            href: "/presupuestos",
+            requiredModule: "Presupuesto",
+          },
+          {
+            label: "Estructura Presupuestal",
+            href: "/listado-estructura-presupuesto",
+            requiredModule: "Estructura Presupuesto",
+          },
         ],
       },
-      { label: "Sincronización Luca", href: "/sincronizacion-luca", icon: RefreshCw, requiredModule: "Sincronización Luca" },
-      { label: "Cuotas Ordinarias", href: "/reporte-cuotas", icon: ReceiptText, requiredModule: "Cobros" },
-      { label: "Cuotas Extraordinarias", href: "/reporte-cuotas-extraordinarias", icon: HandCoins, requiredModule: "Cobros" },
-      { label: "Sanciones", href: "/sanciones", icon: TriangleAlert, requiredModule: "Catálogo de sanciones" },
+      {
+        label: "Control de activos (compras y almacén)",
+        icon: Package,
+        items: [
+          {
+            label: "Entradas y salidas",
+            href: "/listado-gastos/almacen?tab=movimientos",
+            requiredModule: "Almacén - Entradas y salidas",
+          },
+          {
+            label: "Vale de entradas y salidas",
+            href: "/listado-gastos/almacen?tab=vale",
+            requiredModule: "Almacén - Vale de entradas y salidas",
+          },
+        ],
+      },
+      {
+        label: "Cobranza",
+        icon: HandCoins,
+        items: [
+          {
+            label: "Cuotas Ordinarias",
+            href: "/reporte-cuotas",
+            requiredModule: "Cobros",
+          },
+          {
+            label: "Cuotas Extraordinarias",
+            href: "/reporte-cuotas-extraordinarias",
+            requiredModule: "Cuotas Extraordinarias",
+          },
+        ],
+      },
+      {
+        label: "Sincronización Luca",
+        href: "/sincronizacion-luca",
+        icon: RefreshCw,
+        requiredModule: "Sincronización Luca",
+      },
     ],
   },
   {
-    title: "Gobernanza",
+    title: "CONTROL DE ASISTENCIA (LFT ART. 132)",
+    glyph: ClipboardList,
+    items: [
+      {
+        label: "Entradas",
+        icon: LogIn,
+        pending: true,
+        requiredModule: "Condominio",
+      },
+      {
+        label: "Salidas",
+        icon: LogOut,
+        pending: true,
+        requiredModule: "Condominio",
+      },
+      {
+        label: "Reportes",
+        icon: FileSpreadsheet,
+        pending: true,
+        requiredModule: "Condominio",
+      },
+    ],
+  },
+  {
+    title: "CONVOCATORIAS (GOBERNANZA)",
     glyph: Landmark,
     items: [
-      { label: "Convocatorias", href: "/gobernanza/convocatorias", icon: Megaphone, requiredModule: "Convocatorias" },
+      {
+        label: "Convocatorias",
+        icon: Megaphone,
+        items: [
+          {
+            label: "Asambleas",
+            href: "/gobernanza/convocatorias?tipo=asambleas",
+            requiredModule: "Asambleas",
+          },
+          {
+            label: "Reuniones de trabajo",
+            href: "/gobernanza/convocatorias?tipo=reuniones-de-trabajo",
+            requiredModule: "Reuniones de trabajo",
+          },
+        ],
+      },
+      {
+        label: "Mis convocatorias",
+        href: "/condomino/mis-convocatorias",
+        icon: Vote,
+        requiredModule: "Convocatorias condómino",
+      },
     ],
   },
   {
-    title: "Condómino",
-    glyph: KeyRound,
-    items: [
-      { label: "Mis convocatorias", href: "/condomino/mis-convocatorias", icon: Vote, requiredModule: "Convocatorias condómino" },
-    ],
-  },
-  {
-    title: "Seguridad",
+    title: "CONTROL DE ACCESOS",
     glyph: ShieldCheck,
     items: [
-      { label: "Acceso QR", href: "/guardias", icon: QrCode, requiredModule: "Guardias" },
-      { label: "Accesos", href: "/entradas-y-salidas", icon: ClipboardList, requiredModule: "Entradas y salidas" },
-      { label: "Cambiar contraseña", href: "/cambio-contrasena", icon: KeyRound },
-      { label: "Roles", href: "/listado-roles", icon: UsersRound, requiredModule: "Roles" },
-      { label: "Cerrar sesión", href: "/logout", icon: LogOut },
+      {
+        label: "Configuración de accesos QR",
+        href: "/guardias",
+        icon: QrCode,
+        requiredModule: "Guardias",
+      },
+      {
+        label: "Reporte de accesos",
+        href: "/entradas-y-salidas",
+        icon: ClipboardList,
+        requiredModule: "Entradas y salidas",
+      },
+    ],
+  },
+  {
+    title: "CONFIGURACIÓN DEL USUARIO",
+    glyph: KeyRound,
+    items: [
+      {
+        label: "Cambiar contraseña",
+        href: "/cambio-contrasena",
+        icon: KeyRound,
+      },
+      {
+        label: "Configuración de roles (usuarios)",
+        href: "/listado-roles",
+        icon: UsersRound,
+        requiredModule: "Roles",
+      },
+      {
+        label: "Paquetes comerciales",
+        href: "/paquetes-comerciales",
+        icon: Package,
+        requiredModule: "Roles",
+      },
+      {
+        label: "Administración de pagos (facturación)",
+        icon: CreditCard,
+        pending: true,
+        requiredModule: "Condominio",
+      },
+      {
+        label: "Cerrar sesión",
+        href: "/logout",
+        icon: LogOut,
+      },
     ],
   },
 ];
@@ -183,7 +408,20 @@ export const SIDEBAR_WIDTH_COLLAPSED = 72;
 const BRAND_HEIGHT = { expanded: 142, collapsed: 68 } as const;
 
 export function normalizePath(path: string): string {
-  return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  const [pathname] = path.split("?");
+  return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+}
+
+function isHrefActive(href: string, currentPath: string, currentSearch: string): boolean {
+  const [rawPath, rawQuery] = href.split("?");
+  if (normalizePath(rawPath) !== currentPath) return false;
+  if (!rawQuery) return true;
+  const expected = new URLSearchParams(rawQuery);
+  const actual = new URLSearchParams(currentSearch);
+  for (const [key, value] of expected.entries()) {
+    if (actual.get(key) !== value) return false;
+  }
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -200,6 +438,7 @@ type SidebarCtxValue = {
   /** Ancho visual efectivo: colapsado y SIN peek de hover. */
   collapsed: boolean;
   currentPath: string;
+  currentSearch: string;
   openMenus: string[];
   toggleMenu: (label: string) => void;
   reduce: boolean;
@@ -227,7 +466,7 @@ function ItemLabel({ children, className }: { children: ReactNode; className?: s
       animate={{ opacity: 1, x: 0 }}
       exit={reduce ? undefined : { opacity: 0, x: -6 }}
       transition={reduce ? { duration: 0 } : { duration: 0.18, ease: EASE_SMOOTH, delay: 0.04 }}
-      className={cn("min-w-0 flex-1 truncate text-left", className)}
+      className={cn("min-w-0 flex-1 whitespace-normal break-words text-left leading-tight", className)}
     >
       {children}
     </motion.span>
@@ -239,8 +478,20 @@ function ItemLabel({ children, className }: { children: ReactNode; className?: s
 // ─────────────────────────────────────────────────────────────────────────────
 
 function SubItemRow({ sub }: { sub: NavSubItem }) {
-  const { currentPath, onNavigate } = useSidebarCtx();
-  const isActive = currentPath === normalizePath(sub.href);
+  const { currentPath, currentSearch, onNavigate } = useSidebarCtx();
+  const isActive = sub.href ? isHrefActive(sub.href, currentPath, currentSearch) : false;
+
+  if (sub.pending || !sub.href) {
+    return (
+      <div
+        aria-disabled="true"
+        title="Pendiente de implementación"
+        className="flex min-h-[32px] cursor-default select-none items-center rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-white/45"
+      >
+        <span className="whitespace-normal break-words leading-snug">{sub.label}</span>
+      </div>
+    );
+  }
 
   return (
     <Link
@@ -248,13 +499,13 @@ function SubItemRow({ sub }: { sub: NavSubItem }) {
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex min-h-[32px] items-center rounded-lg px-2.5 py-1 text-[12px] transition-standard",
+        "flex min-h-[32px] items-center rounded-lg px-2.5 py-1.5 text-[12px] transition-standard",
         isActive
           ? "bg-[#e5c58d] font-bold text-[#1f2f37] shadow-xs"
           : "font-medium text-white/80 hover:bg-white/10 hover:text-white"
       )}
     >
-      <span className="truncate">{sub.label}</span>
+      <span className="whitespace-normal break-words leading-snug">{sub.label}</span>
     </Link>
   );
 }
@@ -263,7 +514,7 @@ function BranchRow({ item, visibleSubs }: { item: NavItem; visibleSubs: NavSubIt
   const { collapsed, currentPath, openMenus, toggleMenu, reduce } = useSidebarCtx();
 
   const isOpen = openMenus.includes(item.label);
-  const hasActiveChild = visibleSubs.some((s) => normalizePath(s.href) === currentPath);
+  const hasActiveChild = visibleSubs.some((s) => Boolean(s.href) && normalizePath(s.href!) === currentPath);
   const IconCmp = item.icon;
 
   if (collapsed) {
@@ -338,7 +589,7 @@ function BranchRow({ item, visibleSubs }: { item: NavItem; visibleSubs: NavSubIt
             <div className="mb-2 ml-3.5 mt-1.5 space-y-1 border-l border-[#d0b685]/45 pl-3">
               {visibleSubs.map((sub, i) => (
                 <motion.div
-                  key={sub.href}
+                  key={`${sub.label}-${sub.href ?? "pending"}`}
                   initial={reduce ? false : { opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={
@@ -361,6 +612,7 @@ function LeafRow({ item }: { item: NavItem }) {
 
   const isActive = item.href ? currentPath === normalizePath(item.href) : false;
   const isLogout = item.href === "/logout";
+  const isPending = Boolean(item.pending || !item.href);
   const IconCmp = item.icon;
 
   const rowClass = cn(
@@ -406,7 +658,16 @@ function LeafRow({ item }: { item: NavItem }) {
 
   return (
     <div>
-      {isLogout ? (
+      {isPending ? (
+        <div
+          aria-disabled="true"
+          aria-label={collapsed ? item.label : undefined}
+          title={collapsed ? `${item.label} (Pendiente de implementación)` : "Pendiente de implementación"}
+          className={cn(rowClass, "cursor-default select-none opacity-65 hover:bg-white")}
+        >
+          {inner}
+        </div>
+      ) : isLogout ? (
         <button
           type="button"
           onClick={() => {
@@ -476,7 +737,7 @@ function SidebarSections() {
       {sections.map((section) => (
         <div key={section.title}>
           {!collapsed ? (
-            <p className="mb-2 flex items-center gap-1.5 px-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#b9c7ce]/80">
+            <p className="mb-2 flex items-start gap-1.5 px-1.5 text-[10px] font-bold uppercase leading-snug tracking-[0.14em] text-[#b9c7ce]/80">
               <span className="font-extrabold text-[#d0b685]/85">+</span>
               <span>{section.title}</span>
             </p>
@@ -712,7 +973,7 @@ function useOpenMenus(currentPath: string) {
     const parents: string[] = [];
     for (const section of NAV_SECTIONS)
       for (const item of section.items)
-        if (item.items?.some((sub) => normalizePath(sub.href) === currentPath)) parents.push(item.label);
+        if (item.items?.some((sub) => Boolean(sub.href) && normalizePath(sub.href!) === currentPath)) parents.push(item.label);
     return parents;
   }, [currentPath]);
 
@@ -726,6 +987,15 @@ function useOpenMenus(currentPath: string) {
   return { openMenus, toggleMenu };
 }
 
+function SearchParamsSync({ onChange }: { onChange: (value: string) => void }) {
+  const searchParams = useSearchParams();
+  const serialized = searchParams.toString();
+  useEffect(() => {
+    onChange(serialized);
+  }, [serialized, onChange]);
+  return null;
+}
+
 function SidebarProvider({
   collapsed,
   onNavigate,
@@ -737,15 +1007,23 @@ function SidebarProvider({
 }) {
   const pathname = usePathname();
   const currentPath = normalizePath(pathname || "/");
+  const [currentSearch, setCurrentSearch] = useState("");
   const reduce = useReducedMotion() ?? false;
   const { openMenus, toggleMenu } = useOpenMenus(currentPath);
 
   const value = useMemo<SidebarCtxValue>(
-    () => ({ collapsed, currentPath, openMenus, toggleMenu, reduce, onNavigate }),
-    [collapsed, currentPath, openMenus, toggleMenu, reduce, onNavigate]
+    () => ({ collapsed, currentPath, currentSearch, openMenus, toggleMenu, reduce, onNavigate }),
+    [collapsed, currentPath, currentSearch, openMenus, toggleMenu, reduce, onNavigate]
   );
 
-  return <SidebarCtx.Provider value={value}>{children}</SidebarCtx.Provider>;
+  return (
+    <SidebarCtx.Provider value={value}>
+      <Suspense fallback={null}>
+        <SearchParamsSync onChange={setCurrentSearch} />
+      </Suspense>
+      {children}
+    </SidebarCtx.Provider>
+  );
 }
 
 /**

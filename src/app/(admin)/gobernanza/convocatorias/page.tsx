@@ -1,33 +1,37 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
-import { MODULES } from "@/shared/application/auth/modules";
+import { redirect } from "next/navigation";
 import { getAnnouncementsUseCase } from "@/modules/announcement/application/announcement.use-cases";
 import { getAnnouncementFormDataUseCase } from "@/modules/announcement/application/get-form-data.use-case";
 import { AnnouncementsWorkbench } from "./components/announcements-workbench";
 import { getCurrentSession } from "@/app/actions/auth";
-import { getUserPermissions } from "@/shared/application/auth/permissions";
+import { getUserAuthorization } from "@/shared/application/auth/permissions";
+import {
+  resolveAnnouncementTargetModule,
+  resolveConvocatoriasViewAccess,
+} from "@/shared/application/auth/granular-view-access";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 
-export default async function AnnouncementsPage() {
-  await requirePageAccess(MODULES.CONVOCATORIAS);
-
+export default async function AnnouncementsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tipo?: string | string[] }>;
+}) {
   const session = await getCurrentSession();
   if (!session) {
-    return (
-      <div className="space-y-4 animate-in fade-in duration-500">
-        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-line shadow-xs">
-          <p className="text-[#64748b] text-xs font-semibold">
-            Inicie sesión para ver las convocatorias.
-          </p>
-        </div>
-      </div>
-    );
+    redirect("/login");
   }
 
-  const permissions = await getUserPermissions();
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  const authorization = await getUserAuthorization();
+  const access = resolveConvocatoriasViewAccess(authorization, resolvedSearchParams?.tipo);
+  if (!access.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(access.deniedModuleLabel ?? "Convocatorias")}`);
+  }
+
+  const initialTypeTab = access.initialTypeTab;
   // Quien puede crear convocatorias administra el listado completo; el resto ve solo las suyas.
-  const canManage = !!permissions[MODULES.CONVOCATORIAS]?.canCreate;
-  // El rol Master no puede editar convocatorias: canUpdate es false
-  const canEdit = !!permissions[MODULES.CONVOCATORIAS]?.canUpdate;
+  const canManage = access.canCreateAny;
+  // El rol Master no puede editar convocatorias, asambleas ni reuniones: canUpdate es false
+  const canEdit = access.canUpdateAny;
   const isResidentView = !canManage;
 
   const [rawAnnouncements, formData] = await Promise.all([
@@ -35,7 +39,16 @@ export default async function AnnouncementsPage() {
     getAnnouncementFormDataUseCase.execute()
   ]);
 
-  let announcements = rawAnnouncements;
+  let announcements = rawAnnouncements.filter((ann) => {
+    const target = resolveAnnouncementTargetModule({
+      typeName: ann.type?.name,
+      subtypeName: ann.subtype?.name,
+    });
+    if (target.kind === "asamblea") return access.canReadAsambleas;
+    if (target.kind === "reunion_trabajo") return access.canReadReuniones;
+    if (target.kind === "convocatoria") return access.canReadGeneral;
+    return false;
+  });
   if (!canManage) {
     const userAssignments = await prisma.condominiumStructurePositionAssignment.findMany({
       where: { userId: session.userId, isActive: true },
@@ -44,7 +57,7 @@ export default async function AnnouncementsPage() {
     const userPositionIds = userAssignments.map((ua) => ua.positionId);
     const userEmail = session.email ? session.email.toLowerCase() : "";
 
-    announcements = rawAnnouncements.filter((ann) => {
+    announcements = announcements.filter((ann) => {
       const isPositionInvited = (ann.invitedPositions || []).some((ip: any) =>
         userPositionIds.includes(ip.positionId)
       );
@@ -64,6 +77,7 @@ export default async function AnnouncementsPage() {
       types={formData.types}
       subtypes={formData.subtypes}
       isResidentView={isResidentView}
+      initialTypeTab={initialTypeTab}
     />
   );
 }

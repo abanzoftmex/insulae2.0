@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import "../globals.css";
 import { AppShell } from "./app-shell";
 import { getCondominiumOverviewUseCase } from "@/modules/condominium";
-import { getUserPermissions, readAdminSession } from "@/shared/application/auth/permissions";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
 import { PermissionsProvider } from "@/components/providers/permissions-provider";
 import { GlobalLoader } from "@/components/global-loader";
 import { WhatsAppFloatingButton } from "@/components/whatsapp-floating-button";
@@ -29,7 +29,15 @@ export default async function RootLayout({
 }>) {
   let navbarLogoUrl: string | null = "/valquirico-logo.png";
   let navbarLogoAlt = "Val'Quirico";
-  const permissions = await getUserPermissions(); // Trigger recompile
+  const authorization = await getUserAuthorization();
+  const permissions = authorization?.effectivePermissions ?? {};
+  const clientAuthorization = authorization
+    ? {
+        packageContext: authorization.packageContext,
+        capabilities: authorization.capabilities,
+        commercialAvailability: authorization.commercialAvailability,
+      }
+    : null;
 
   const session = await readAdminSession();
   const currentUserName = session?.name || "Usuario Insulae";
@@ -49,7 +57,7 @@ export default async function RootLayout({
   return (
     <html lang="es" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full font-sans tracking-[-0.01em]" suppressHydrationWarning>
-        <PermissionsProvider permissions={permissions}>
+        <PermissionsProvider permissions={permissions} authorization={clientAuthorization}>
           <Suspense fallback={null}>
             <GlobalLoader />
           </Suspense>

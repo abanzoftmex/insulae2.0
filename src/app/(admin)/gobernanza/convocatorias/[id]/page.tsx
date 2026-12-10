@@ -1,11 +1,10 @@
-import { requirePageAccess } from "@/shared/application/auth/guards";
 import { getAnnouncementByIdUseCase } from "@/modules/announcement/application/announcement.use-cases";
 import { getAnnouncementFormDataUseCase } from "@/modules/announcement/application/get-form-data.use-case";
 import { prisma } from "@/shared/infrastructure/db/prisma";
 import { AnnouncementDetailsActions } from "../components/announcement-details-actions";
-import { getUserPermissions } from "@/shared/application/auth/permissions";
-import { MODULES } from "@/shared/application/auth/modules";
-import { notFound } from "next/navigation";
+import { getUserAuthorization, readAdminSession } from "@/shared/application/auth/permissions";
+import { canAccessAnnouncementRecord } from "@/shared/application/auth/granular-view-access";
+import { notFound, redirect } from "next/navigation";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -87,17 +86,29 @@ function getInitials(name?: string | null): string {
 }
 
 export default async function AnnouncementDetailPage({ params }: PageProps) {
-  await requirePageAccess([MODULES.CONVOCATORIAS, MODULES.CONVOCATORIAS_CONDOMINO]);
+  const session = await readAdminSession();
+  if (!session) redirect("/login");
 
   const { id } = await params;
-
-  const permissions = await getUserPermissions();
-  const isAdmin_detail = !!permissions[MODULES.CONVOCATORIAS]?.canCreate;
-  const canEdit = !!permissions[MODULES.CONVOCATORIAS]?.canUpdate;
 
   // 1. Fetch Convocatoria Details
   const announcement = await getAnnouncementByIdUseCase.execute(id);
   if (!announcement) notFound();
+
+  const authorization = await getUserAuthorization();
+  const typeDescriptor = {
+    typeName: announcement.type?.name,
+    subtypeName: announcement.subtype?.name,
+  };
+  const readAccess = canAccessAnnouncementRecord(authorization, typeDescriptor, "canRead", {
+    allowCondominoRead: true,
+  });
+  if (!readAccess.allowed) {
+    redirect(`/acceso-denegado?modulo=${encodeURIComponent(readAccess.target.moduleName ?? "Convocatorias")}`);
+  }
+
+  const isAdmin_detail = canAccessAnnouncementRecord(authorization, typeDescriptor, "canCreate").allowed;
+  const canEdit = canAccessAnnouncementRecord(authorization, typeDescriptor, "canUpdate").allowed;
 
   const activeDate = announcement.dates[0];
   const activeDateId = activeDate?.id;

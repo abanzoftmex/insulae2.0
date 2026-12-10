@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
 import { cn } from "@/shared/utils/cn";
+import { RolePermissionsMatrix, type RolePermissionStateMap } from "./role-permissions-matrix";
+import { partitionCatalogModules } from "@/shared/application/auth/module-catalog-presentation";
 
 interface Props {
   initialData?: Role;
@@ -66,9 +68,12 @@ export function RoleForm({
   const [color, setColor] = useState<string>(initialResolvedColor);
   const [hexInput, setHexInput] = useState<string>(initialResolvedColor);
 
+  // Track only explicitly edited modules so updates never overwrite untouched rows
+  const [editedModuleIds, setEditedModuleIds] = useState<string[]>([]);
+
   // Initialize permissions state
-  const [permissions, setPermissions] = useState<{ [moduleId: string]: any }>(() => {
-    const state: { [moduleId: string]: any } = {};
+  const [permissions, setPermissions] = useState<RolePermissionStateMap>(() => {
+    const state: RolePermissionStateMap = {};
     modules.forEach((mod) => {
       const existing = initialData?.permissions?.find((p) => p.moduleId === mod.id);
       state[mod.id] = {
@@ -81,24 +86,34 @@ export function RoleForm({
     return state;
   });
 
+  const { operationalModules } = useMemo(
+    () => partitionCatalogModules(modules),
+    [modules],
+  );
+
   const summary = useMemo(
     () =>
       summarizeRolePermissions(
-        modules.map((mod) => ({
+        operationalModules.map((mod) => ({
           moduleId: mod.id,
           canRead: Boolean(permissions[mod.id]?.canRead),
           canCreate: Boolean(permissions[mod.id]?.canCreate),
           canUpdate: Boolean(permissions[mod.id]?.canUpdate),
           canDelete: Boolean(permissions[mod.id]?.canDelete),
         })),
-        modules,
+        operationalModules,
         true
       ),
-    [modules, permissions]
+    [operationalModules, permissions]
   );
 
-  const handlePermissionChange = (moduleId: string, field: string, value: boolean) => {
+  const handlePermissionChange = (
+    moduleId: string,
+    field: "canRead" | "canCreate" | "canUpdate" | "canDelete",
+    value: boolean,
+  ) => {
     if (!canUpdate) return;
+    setEditedModuleIds((prev) => (prev.includes(moduleId) ? prev : [...prev, moduleId]));
     setPermissions((prev) => ({
       ...prev,
       [moduleId]: {
@@ -152,7 +167,12 @@ export function RoleForm({
     setLoading(true);
     setError(null);
 
-    const permissionArray = Object.keys(permissions).map((moduleId) => ({
+    // Guardado selectivo: al editar un rol, enviar únicamente módulos operativos editados explícitamente.
+    const operationalIds = new Set(operationalModules.map((m) => m.id));
+    const targetIds = initialData
+      ? editedModuleIds.filter((id) => operationalIds.has(id))
+      : operationalModules.map((m) => m.id);
+    const permissionArray = targetIds.map((moduleId) => ({
       moduleId,
       ...permissions[moduleId],
     }));
@@ -471,87 +491,14 @@ export function RoleForm({
         </div>
 
         {/* Permisos */}
-        <div className="overflow-hidden rounded-card border border-line/40 bg-white shadow-sm">
-          <div className="px-4 py-3 border-b border-brand/40 bg-brand rounded-t-card flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-white">
-              Permisos por Módulo
-            </p>
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-white/90">
-              <span className="rounded-full bg-white/15 px-2.5 py-1">
-                {summary.totalGranted} / {summary.maxPermissions} permisos
-              </span>
-              <span className="rounded-full bg-white/10 px-2.5 py-1">
-                {summary.modulesWithAccess} / {summary.totalModules} módulos · Leer {summary.readCount} · Crear {summary.createCount} · Editar {summary.updateCount} · Eliminar {summary.deleteCount}
-              </span>
-            </div>
-          </div>
-          <div className="max-h-[420px] sm:max-h-112 overflow-auto">
-            <table className="w-full text-left border-separate border-spacing-0">
-              <thead className="sticky top-0 z-30">
-                <tr className="bg-canvas/95 backdrop-blur-sm border-b border-line">
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-brand">
-                    Módulo
-                  </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-ink-soft/60 text-center">
-                    Leer
-                  </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-ink-soft/60 text-center">
-                    Crear
-                  </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-ink-soft/60 text-center">
-                    Editar
-                  </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-ink-soft/60 text-center">
-                    Eliminar
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line/30">
-                {modules.map((mod) => (
-                  <tr key={mod.id} className="hover:bg-canvas/30 transition-colors">
-                    <td className="px-4 py-3 text-[11px] font-bold text-ink">{mod.name}</td>
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={!canUpdate}
-                        checked={permissions[mod.id]?.canRead}
-                        onChange={(e) => handlePermissionChange(mod.id, "canRead", e.target.checked)}
-                        className="w-4 h-4 rounded border-line text-brand focus:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={!canUpdate}
-                        checked={permissions[mod.id]?.canCreate}
-                        onChange={(e) => handlePermissionChange(mod.id, "canCreate", e.target.checked)}
-                        className="w-4 h-4 rounded border-line text-brand focus:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={!canUpdate}
-                        checked={permissions[mod.id]?.canUpdate}
-                        onChange={(e) => handlePermissionChange(mod.id, "canUpdate", e.target.checked)}
-                        className="w-4 h-4 rounded border-line text-brand focus:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        disabled={!canUpdate}
-                        checked={permissions[mod.id]?.canDelete}
-                        onChange={(e) => handlePermissionChange(mod.id, "canDelete", e.target.checked)}
-                        className="w-4 h-4 rounded border-line text-brand focus:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <RolePermissionsMatrix
+          roleName={name}
+          modules={modules}
+          permissions={permissions}
+          canUpdate={canUpdate}
+          summary={summary}
+          onPermissionChange={handlePermissionChange}
+        />
 
         {error && (
           <div className="p-3 bg-danger/5 border border-danger/20 text-danger rounded-md text-[11px] font-bold">
