@@ -381,12 +381,6 @@ export const NAV_SECTIONS: NavSection[] = [
         requiredModule: "Roles",
       },
       {
-        label: "Paquetes comerciales",
-        href: "/paquetes-comerciales",
-        icon: Package,
-        requiredModule: "Roles",
-      },
-      {
         label: "Administración de pagos (facturación)",
         icon: CreditCard,
         pending: true,
