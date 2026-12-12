@@ -1,5 +1,13 @@
-import { Shield, FileText } from "lucide-react";
+import { ListOrdered, Mail, ShieldCheck } from "lucide-react";
 import { isUsableFileUrl } from "@/shared/infrastructure/storage/storage-paths";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageBackBadge } from "@/components/ui/page-back-badge";
+import { ExternalLinkButton } from "@/components/ui/external-link-button";
+import {
+  PrivacyNoticeContent,
+  parsePrivacyNotice,
+} from "@/components/minisitio/privacy-notice/privacy-notice-content";
 
 const AVISO_PDF_LEGACY_BASE = "https://sistemasabanza.com/insulae/imagenes/proyectos/aviso_privacidad/";
 
@@ -8,10 +16,28 @@ function avisoPdfUrl(archivo: string) {
   return isUsableFileUrl(archivo) ? archivo : `${AVISO_PDF_LEGACY_BASE}${archivo}`;
 }
 
+/** Título de sección legible en el índice ("IDENTIDAD DEL RESPONSABLE" → "Identidad del responsable"). */
+function sentenceCase(text: string) {
+  const lower = text.toLocaleLowerCase("es-MX");
+  return lower.charAt(0).toLocaleUpperCase("es-MX") + lower.slice(1).replace(/\barco\b/g, "ARCO");
+}
+
+function SideCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Card className="overflow-hidden border-transparent shadow-layered">
+      <CardHeader className="flex flex-row items-center gap-2 space-y-0 rounded-t-card border-b border-brand/40 bg-brand px-4 py-3">
+        <span className="text-brand-mint">{icon}</span>
+        <CardTitle className="text-[10px] font-bold uppercase tracking-widest text-white">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="p-4">{children}</CardContent>
+    </Card>
+  );
+}
+
 /**
- * Vista del aviso de privacidad (HTML del proyecto, estilos `.aviso-privacidad-html` de
- * minisitio.css). Sin estado ni interacción: se pinta en el servidor. El título del
- * encabezado lo pone el shell por ruta (antes setPageData).
+ * Aviso de privacidad del portal. El texto puede venir como HTML (editado en el panel) o como
+ * texto plano del sistema anterior; PrivacyNoticeContent le da formato en ambos casos. Se pinta
+ * en el servidor, sin estado.
  */
 export function AvisoPrivacidadView({
   privacyNotice,
@@ -22,104 +48,97 @@ export function AvisoPrivacidadView({
   pdfAviso: string | null;
   error: string | null;
 }) {
-  if (error) {
-    return (
-      <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
-        <p>{error}</p>
-      </div>
-    );
-  }
+  const parsed = privacyNotice ? parsePrivacyNotice(privacyNotice) : null;
+  const sections = parsed?.format === "text" ? parsed.sections : [];
+  const contactEmail = parsed?.format === "text" ? parsed.contactEmail : null;
+  const responsable = parsed?.format === "text" ? parsed.heading[1] : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 animate-in fade-in duration-500">
       {/* Encabezado */}
-      <div className="bg-white shadow-md rounded-xl p-6 border border-gray-200">
-        <div className="flex items-center space-x-4 mb-4">
-          <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center">
-            <Shield className="w-6 h-6 text-amber-600" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              Aviso de Privacidad
-            </h1>
-            <p className="text-gray-600">
-              Información sobre el tratamiento de sus datos personales
+      <div className="flex flex-col justify-between gap-4 border-b border-brand pb-5 md:flex-row md:items-end">
+        <div className="flex items-start gap-3">
+          <PageBackBadge className="mt-1.5 shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <h1 className="text-2xl font-bold uppercase tracking-tighter text-brand sm:text-3xl">Aviso de Privacidad</h1>
+            <Badge variant="brand" className="w-fit rounded-full px-4 py-2 text-[10px] tracking-widest">
+              Protección de datos personales
+            </Badge>
+            <p className="text-[11px] font-bold uppercase tracking-tight text-ink-soft/80">
+              {responsable ? `${responsable} · ` : ""}Cómo tratamos tu información personal
             </p>
           </div>
         </div>
+        {pdfAviso && (
+          <div className="shrink-0">
+            <ExternalLinkButton href={avisoPdfUrl(pdfAviso)} label="Descargar PDF" />
+          </div>
+        )}
       </div>
 
-      {/* Contenido principal */}
-      <div className="bg-white shadow-md rounded-xl overflow-hidden border border-gray-200">
-        <div className="p-6">
-          <div className="prose max-w-none">
-            {privacyNotice ? (
-              <div
-                className="aviso-privacidad-html text-gray-700 leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: privacyNotice }}
-              />
-            ) : (
-              <div className="text-gray-600">
-                <h3 className="text-lg font-semibold mb-4">
-                  Aviso de Privacidad
-                </h3>
-                <p className="mb-4">
-                  Este aviso de privacidad describe cómo recopilamos, utilizamos
-                  y protegemos su información personal en el sistema Insulae.
-                </p>
-                <p className="mb-4">
-                  Al utilizar este sistema, usted acepta el tratamiento de sus
-                  datos personales conforme a las políticas establecidas.
-                </p>
-                <p>
-                  Para más información, puede contactar al administrador del
-                  sistema.
-                </p>
-              </div>
-            )}
-          </div>
+      {error ? (
+        <div className="rounded-card border border-danger/25 bg-danger/10 p-4">
+          <p className="text-sm font-medium text-danger">{error}</p>
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+          {/* Documento */}
+          <Card className="overflow-hidden border-transparent shadow-layered">
+            <CardContent className="px-5 py-6 sm:px-8 sm:py-8 lg:px-10">
+              <div className="mx-auto max-w-3xl">
+                {privacyNotice ? (
+                  <PrivacyNoticeContent notice={privacyNotice} parsed={parsed ?? undefined} />
+                ) : (
+                  <div className="flex flex-col items-center gap-2 py-12 text-center text-ink-soft/60">
+                    <ShieldCheck className="h-7 w-7" aria-hidden />
+                    <p className="text-[11px] font-bold uppercase tracking-widest">
+                      La administración aún no publica el aviso de privacidad
+                    </p>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-      {/* PDF del Aviso de Privacidad */}
-      {pdfAviso && (
-        <div className="bg-white shadow-md rounded-xl overflow-hidden border border-gray-200">
-          <div className="p-6">
-            <div className="flex items-center space-x-3 mb-4">
-              <FileText className="w-6 h-6 text-amber-600" />
-              <h2 className="text-xl font-semibold text-gray-900">
-                Documento PDF
-              </h2>
-            </div>
-            <div className="border border-gray-200 rounded-lg overflow-hidden">
-              <a
-                href={avisoPdfUrl(pdfAviso)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
-              >
-                <div className="flex items-center space-x-3">
-                  <FileText className="w-5 h-5 text-red-600" />
-                  <span className="font-medium text-gray-900">
-                    Ver Aviso de Privacidad (PDF)
-                  </span>
-                </div>
-                <svg
-                  className="w-5 h-5 text-gray-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+          {/* Lateral: índice y contacto */}
+          <aside className="space-y-5 xl:sticky xl:top-20">
+            {sections.length > 0 && (
+              <SideCard title="Contenido" icon={<ListOrdered className="h-3.5 w-3.5" aria-hidden />}>
+                <nav aria-label="Secciones del aviso">
+                  <ol className="space-y-0.5">
+                    {sections.map((s) => (
+                      <li key={s.id}>
+                        <a
+                          href={`#${s.id}`}
+                          className="group flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-[12px] font-semibold leading-5 text-ink-soft transition-colors hover:bg-brand-mint/40 hover:text-brand"
+                        >
+                          <span className="w-4 shrink-0 text-right font-bold text-brand/60 tabular-nums group-hover:text-brand">
+                            {s.number}
+                          </span>
+                          <span>{sentenceCase(s.title)}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+              </SideCard>
+            )}
+
+            {contactEmail && (
+              <SideCard title="Derechos ARCO" icon={<Mail className="h-3.5 w-3.5" aria-hidden />}>
+                <p className="text-[12px] leading-5 text-ink-soft">
+                  Para ejercer tus derechos de acceso, rectificación, cancelación u oposición, escribe a:
+                </p>
+                <a
+                  href={`mailto:${contactEmail}`}
+                  className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-brand-deep px-4 py-2 text-[11px] font-bold text-white shadow-md shadow-brand-deep/25 transition-colors hover:bg-brand"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                  />
-                </svg>
-              </a>
-            </div>
-          </div>
+                  <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{contactEmail}</span>
+                </a>
+              </SideCard>
+            )}
+          </aside>
         </div>
       )}
     </div>

@@ -23,6 +23,20 @@ export function useHydrated(): boolean {
   );
 }
 
+let clientNow: number | null = null;
+
+/**
+ * Hora del navegador (ms), fija desde la primera lectura de la carga. `null` en el servidor y
+ * durante la hidratación, para que lo que dependa de "ahora" no desajuste el HTML del servidor.
+ */
+export function useClientNow(): number | null {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => (clientNow ??= Date.now()),
+    () => null,
+  );
+}
+
 /** Zona con la que formatear fechas: la del condominio hasta hidratar, luego la del navegador (`undefined`). */
 export function useDisplayTimeZone(): string | undefined {
   return useHydrated() ? undefined : MINISITIO_TIME_ZONE;

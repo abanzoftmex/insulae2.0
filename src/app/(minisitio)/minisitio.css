@@ -79,7 +79,19 @@
   --radius-surface: 6px;   /* borderRadiusLarge                                */
   --radius-panel: 8px;     /* borderRadiusXLarge — tarjetas y paneles          */
 
-  --shadow-card: 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 1px rgb(0 0 0 / 0.24);
+  /* Tarjetas: contorno muy tenue + sombra corta + sombra difusa, teñidas del azul
+     institucional. Con el fondo blanco del portal, la de 1px de Fluent se perdía y las
+     tarjetas parecían parte del fondo. */
+  --shadow-card:
+    0 0 0 1px rgb(48 72 84 / 0.07),
+    0 1px 2px rgb(48 72 84 / 0.08),
+    0 4px 14px -4px rgb(48 72 84 / 0.16);
+
+  /* Escala de Tailwind (shadow-xs … shadow-lg) con el mismo tono, un punto más marcada. */
+  --shadow-xs: 0 1px 2px rgb(48 72 84 / 0.10);
+  --shadow-sm: 0 1px 2px rgb(48 72 84 / 0.08), 0 3px 10px -3px rgb(48 72 84 / 0.16);
+  --shadow-md: 0 2px 4px -1px rgb(48 72 84 / 0.10), 0 8px 20px -6px rgb(48 72 84 / 0.22);
+  --shadow-lg: 0 4px 8px -2px rgb(48 72 84 / 0.12), 0 16px 32px -10px rgb(48 72 84 / 0.28);
 
   --shadow-2: 0 0 2px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.14);
   --shadow-4: 0 0 2px rgb(0 0 0 / 0.12), 0 2px 4px rgb(0 0 0 / 0.14);

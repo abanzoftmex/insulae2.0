@@ -8,6 +8,7 @@
  */
 import { useState } from "react";
 import { acceptPrivacyNoticeAction } from "@/app/(minisitio)/minisitio/_actions/auth";
+import { PrivacyNoticeContent } from "@/components/minisitio/privacy-notice/privacy-notice-content";
 
 export default function PrivacyNoticeModal({
     notice,
@@ -100,10 +101,7 @@ export default function PrivacyNoticeModal({
                     ) : (
                         <div className="prose max-w-none">
                             {privacyNotice ? (
-                                <div
-                                    className="text-gray-700 leading-relaxed"
-                                    dangerouslySetInnerHTML={{ __html: privacyNotice }}
-                                />
+                                <PrivacyNoticeContent notice={privacyNotice} compact />
                             ) : (
                                 <div className="text-gray-600">
                                     <h3 className="text-lg font-semibold mb-4 text-gray-800">

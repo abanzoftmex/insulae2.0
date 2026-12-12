@@ -39,6 +39,7 @@ import { msPath } from "@/components/minisitio/paths";
 import type { ComunicadoReciente } from "@/modules/minisitio/infrastructure/queries/communications.queries";
 import type { CampoContacto } from "@/modules/minisitio/infrastructure/queries/documents.queries";
 import { useDisplayTimeZone } from "./_lib/client-dates";
+import { ComunicadosCartelera } from "./_components/comunicados-cartelera";
 import { comunicadoFileUrl } from "./_lib/comunicado-file-url";
 
 // lucide-react 1.x ya no incluye iconos de marcas: mismos trazos que la 0.540 del minisitio.
@@ -138,7 +139,6 @@ export function WelcomePanel({
   const [comunicadosRecientes] = useState(() => formatComunicadosRecientes(comunicadosRecientesData));
   const { user, hasPropiedades, hasComerciosArrendamientos } = useMinisitioAuth();
   const timeZone = useDisplayTimeZone();
-
   // Formateador seguro de fechas contra RangeError: Invalid time value
   const formatDateSafe = (
     dateStr: string | null,
@@ -221,7 +221,7 @@ export function WelcomePanel({
   };
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen space-y-6">
       {/* ─── Hero / Banner de Bienvenida Cálida (Sin números) ───────────────────── */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-brand-deep via-brand to-brand-deep p-6 md:p-8 text-white shadow-lg border border-brand/20">
         {/* Marca de agua traslúcida */}
@@ -426,7 +426,7 @@ export function WelcomePanel({
         {/* Segunda fila de accesos rápidos */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-1">
           <Link href={msPath("/reglamentos")} className="block group">
-            <div className="p-5 h-full transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#304854]/30">
+            <div className="p-5 h-full transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#304854]/30">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#304854] text-white shrink-0 group-hover:bg-[#1f2f37] transition-colors">
@@ -449,7 +449,7 @@ export function WelcomePanel({
           </Link>
 
           <Link href={msPath("/experiencias")} className="block group">
-            <div className="p-5 h-full transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#d0b685]/30">
+            <div className="p-5 h-full transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#d0b685]/30">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#d0b685] text-black shrink-0 group-hover:bg-[#be9f6b] transition-colors">
@@ -472,7 +472,7 @@ export function WelcomePanel({
           </Link>
 
           <Link href={msPath("/campos-contacto")} className="block group">
-            <div className="p-5 h-full transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#922f12]/30">
+            <div className="p-5 h-full transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#922f12]/30">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#922f12] text-white shrink-0 group-hover:bg-[#78230b] transition-colors">
@@ -495,7 +495,7 @@ export function WelcomePanel({
           </Link>
 
           <a href="https://www.mapavalquirico.com/" target="_blank" rel="noopener noreferrer" className="block group">
-            <div className="p-5 h-full transition-all duration-200 hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#304854]/30">
+            <div className="p-5 h-full transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer flex flex-col justify-between rounded-2xl bg-white border border-black/[0.08] hover:border-[#304854]/30">
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#304854] text-white shrink-0 group-hover:bg-[#1f2f37] transition-colors">
@@ -520,97 +520,41 @@ export function WelcomePanel({
       </div>
 
       {/* ─── Últimos Comunicados del Condominio ─────────────────────────────────── */}
-      <div className="bg-white rounded-2xl shadow-sm border border-black/[0.08] overflow-hidden">
-        <div className="bg-gradient-to-r from-brand-deep/10 via-brand/10 to-brand-deep/10 px-6 py-4 border-b border-brand/15">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-brand text-white rounded-xl flex items-center justify-center shadow-xs">
-                <Bell className="w-5 h-5 text-brand-mint" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-brand-deep">
-                  Últimos Comunicados
-                </h3>
-                <p className="text-brand text-xs font-medium">
-                  Actualizaciones y avisos oficiales para condóminos
-                </p>
-              </div>
-            </div>
-            <Link
-              href={msPath("/comunicados")}
-              className="text-xs font-bold text-brand hover:text-brand-deep flex items-center gap-1 transition-colors"
-            >
-              Ver todos <ChevronRight className="w-4 h-4" />
-            </Link>
-          </div>
+      <section aria-labelledby="ultimos-comunicados" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 id="ultimos-comunicados" className="text-base font-bold uppercase tracking-wider text-[#304854]">
+            Últimos Comunicados
+          </h2>
+          <Link
+            href={msPath("/comunicados")}
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand transition-colors hover:text-brand-deep"
+          >
+            Ver todos <ChevronRight className="h-4 w-4" />
+          </Link>
         </div>
 
         {comunicadosRecientes.length === 0 ? (
-          <div className="text-center py-10 px-6">
-            <div className="w-12 h-12 bg-black/[0.04] rounded-xl flex items-center justify-center mx-auto mb-3">
-              <Bell className="w-6 h-6 text-black/30" />
+          <div className="rounded-2xl border border-black/[0.08] bg-white px-6 py-10 text-center shadow-sm">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-black/[0.04]">
+              <Bell className="h-6 w-6 text-black/30" />
             </div>
-            <h3 className="text-sm font-bold text-black/80 mb-1">
-              No hay comunicados recientes por el momento
-            </h3>
-            <p className="text-xs text-black/50 max-w-sm mx-auto">
+            <h3 className="mb-1 text-sm font-bold text-black/80">No hay comunicados recientes por el momento</h3>
+            <p className="mx-auto max-w-sm text-xs text-black/50">
               Te notificaremos aquí cuando la administración publique nuevos avisos.
             </p>
           </div>
         ) : (
-          <div className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {comunicadosRecientes.map((comunicado) => (
-                <div
-                  key={comunicado.id}
-                  className="group relative overflow-hidden rounded-2xl shadow-xs hover:shadow-md transition-all duration-300 cursor-pointer bg-white border border-black/[0.08] hover:border-brand/30 flex flex-col"
-                  onClick={() => openSidePanel(comunicado)}
-                >
-                  {comunicado.imagen && (
-                    <div className="w-full h-48 bg-[#f4f7f6] flex items-center justify-center overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={comunicado.imagen}
-                        alt={comunicado.titulo}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    </div>
-                  )}
-
-                  <div className="p-5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2.5 flex-wrap">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-brand-mint text-brand-deep">
-                          {comunicado.categoria || "General"}
-                        </span>
-                        <span className="text-[11px] text-black/40 font-medium" suppressHydrationWarning>
-                          {formatDateSafe(comunicado.fecha, {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          }) || "Fecha no especificada"}
-                        </span>
-                      </div>
-
-                      <h4 className="font-bold mb-1.5 text-base text-black/85 group-hover:text-brand transition-colors line-clamp-2">
-                        {comunicado.titulo}
-                      </h4>
-                      <p className="text-xs text-black/60 line-clamp-2 mb-4 leading-relaxed">
-                        {comunicado.descripcion}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-black/5 flex items-center text-xs font-bold text-brand group-hover:translate-x-0.5 transition-transform">
-                      <span>Leer comunicado completo</span>
-                      <ChevronRight className="w-3.5 h-3.5 ml-1" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ComunicadosCartelera
+            comunicados={comunicadosRecientes}
+            onOpen={(c) => {
+              const comunicado = comunicadosRecientes.find((x) => x.id === c.id);
+              if (comunicado) openSidePanel(comunicado);
+            }}
+            formatFecha={(iso) => formatDateSafe(iso, { year: "numeric", month: "long", day: "numeric" })}
+            enPausa={showSidePanel}
+          />
         )}
-      </div>
+      </section>
 
       {/* ─── Contact Information ────────────────────────────────────────── */}
       <Surface className="overflow-hidden">

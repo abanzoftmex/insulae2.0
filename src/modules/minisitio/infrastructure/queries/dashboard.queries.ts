@@ -3,6 +3,7 @@ import { prisma } from "@/shared/infrastructure/db/prisma";
 import type { CondominoTokenPayload } from "@/shared/application/auth/condomino-token";
 import { getActiveProject, toIso } from "../condominium";
 import { computeBalance, computeIndiviso, getCondominoScope, num, round2 } from "../scope";
+import { notificationCategoryName, notificationCategorySelect } from "./communications.queries";
 
 export async function getDashboardSummary(session: CondominoTokenPayload) {
   const scope = await getCondominoScope(session.userId, session.condominiumId);
@@ -33,7 +34,7 @@ export async function getDashboardSummary(session: CondominoTokenPayload) {
       where: { condominiumId: session.condominiumId },
       orderBy: { sentAt: "desc" },
       take: 5,
-      select: { id: true, title: true, message: true, sentAt: true, category: true },
+      select: { id: true, title: true, message: true, sentAt: true, ...notificationCategorySelect },
     }),
   ]);
 
@@ -62,7 +63,7 @@ export async function getDashboardSummary(session: CondominoTokenPayload) {
     mensaje: n.message,
     fecha: toIso(n.sentAt),
     tipo: "info",
-    categoria: n.category || "General",
+    categoria: notificationCategoryName(n),
     leida: false,
   }));
 

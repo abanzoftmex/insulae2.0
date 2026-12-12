@@ -135,7 +135,7 @@ dialog::backdrop {
 
 /* Custom Utilities */
 @utility shadow-layered {
-  shadow: var(--shadow-card);
+  box-shadow: var(--shadow-card);
 }
 
 @utility transition-standard {

@@ -6,11 +6,27 @@ import { prisma } from "@/shared/infrastructure/db/prisma";
 import type { CondominoTokenPayload } from "@/shared/application/auth/condomino-token";
 import { toIso } from "../condominium";
 
+/**
+ * `Notification.category` guarda el tipo de audiencia del sistema anterior ("1" propietarios,
+ * "2" comercios, "3" ambos), no la categoría: mostrado tal cual salía un "3" en la etiqueta.
+ * La categoría real está en `categoryRef`; mismo criterio que el panel (prisma-notification.repository).
+ */
+const AUDIENCE_TYPE_IDS = new Set(["1", "2", "3"]);
+
+export const notificationCategorySelect = { category: true, categoryRef: { select: { name: true } } } as const;
+
+export function notificationCategoryName(n: { category: string | null; categoryRef: { name: string } | null }): string {
+  const refName = n.categoryRef?.name?.trim();
+  if (refName) return refName;
+  const legacy = n.category?.trim();
+  return legacy && !AUDIENCE_TYPE_IDS.has(legacy) ? legacy : "General";
+}
+
 async function findNotifications(session: CondominoTokenPayload, options: { destacados?: boolean } = {}) {
   const all = await prisma.notification.findMany({
     where: { condominiumId: session.condominiumId },
     orderBy: { sentAt: "desc" },
-    select: { id: true, title: true, message: true, pdfUrl: true, imageUrl: true, sentAt: true, validUntil: true, category: true },
+    select: { id: true, title: true, message: true, pdfUrl: true, imageUrl: true, sentAt: true, validUntil: true, ...notificationCategorySelect },
   });
   // Destacados (experiencias): solo los que tienen imagen o pdf.
   return options.destacados ? all.filter((n) => n.imageUrl || n.pdfUrl) : all;
@@ -27,7 +43,7 @@ export async function listComunicados(session: CondominoTokenPayload) {
     fechaPublicar: toIso(n.sentAt),
     fechaVigencia: toIso(n.validUntil),
     tipo_fijo: 3,
-    categoria_nombre: n.category || "General",
+    categoria_nombre: notificationCategoryName(n),
   }));
   return { success: true as const, comunicados, total: comunicados.length };
 }
@@ -59,7 +75,7 @@ export async function listComunicadosRecientes(session: CondominoTokenPayload) {
     descripcion: n.message,
     fechaPublicar: toIso(n.sentAt),
     fechaVigencia: toIso(n.validUntil),
-    categoria: n.category || "General",
+    categoria: notificationCategoryName(n),
     imagen: n.imageUrl || null,
     pdf: n.pdfUrl || null,
   }));
@@ -78,7 +94,7 @@ export async function listNotificaciones(session: CondominoTokenPayload, { limit
     mensaje: n.message,
     fecha: toIso(n.sentAt),
     tipo: "info",
-    categoria: n.category || "General",
+    categoria: notificationCategoryName(n),
     leida: false,
     fechaCreacion: toIso(n.sentAt),
     fechaPublicar: toIso(n.sentAt),
