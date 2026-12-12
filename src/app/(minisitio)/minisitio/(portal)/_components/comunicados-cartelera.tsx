@@ -206,9 +206,8 @@ export function ComunicadosCartelera({
           </motion.div>
         </AnimatePresence>
         {/* Velos para contraste del texto y profundidad */}
-        <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/55 to-black/35" />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
-        <div className="absolute inset-0 opacity-[0.06] [background-image:radial-gradient(rgb(255_255_255)_1px,transparent_1px)] [background-size:4px_4px]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 to-black/15" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10" />
       </div>
 
       {/* ── Cartel + texto ── */}
@@ -224,10 +223,10 @@ export function ComunicadosCartelera({
           else if (info.offset.x > 50) anterior();
         }}
         style={{ touchAction: "pan-y" }}
-        className="grid grid-cols-1 items-center gap-6 px-5 pt-6 sm:px-8 sm:pt-8 md:grid-cols-[auto_minmax(0,1fr)] md:gap-10 lg:px-10 lg:pt-10"
+        className="grid grid-cols-1 gap-6 p-5 sm:p-8 md:grid-cols-[auto_minmax(0,1fr)] md:gap-10 lg:p-10"
       >
         {/* Cartel protagonista */}
-        <div className="mx-auto w-full max-w-[260px] md:mx-0 md:w-[240px] lg:w-[270px]" style={{ perspective: 900 }}>
+        <div className="mx-auto w-full max-w-[260px] md:mx-0 md:w-[250px] lg:w-[290px]" style={{ perspective: 900 }}>
           <motion.button
             type="button"
             aria-label={`Abrir comunicado: ${actual.titulo}`}
@@ -258,8 +257,9 @@ export function ComunicadosCartelera({
           </motion.button>
         </div>
 
-        {/* Texto */}
-        <div className="min-w-0 pb-2 text-center md:text-left" aria-live="polite">
+        {/* Texto arriba, miniaturas y controles al pie */}
+        <div className="flex min-w-0 flex-col justify-between gap-8">
+        <div className="min-w-0 pt-2 text-center md:pt-6 md:text-left" aria-live="polite">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={actual.id} variants={textoVariants} initial="oculto" animate="visible" exit="salida">
               <motion.div variants={linea} className="mb-4 flex flex-wrap items-center justify-center gap-2 md:justify-start">
@@ -301,92 +301,93 @@ export function ComunicadosCartelera({
             </motion.div>
           </AnimatePresence>
         </div>
+          {/* ── Miniaturas y controles ── */}
+          <div className="flex items-end justify-between gap-4 border-t border-white/10 pt-4">
+            <div
+              role="group"
+              aria-label="Elegir comunicado"
+              className="-mx-1 flex min-w-0 gap-2.5 overflow-x-auto px-1 pb-1 pt-1 [scrollbar-width:none] sm:gap-3"
+            >
+              {comunicados.map((c, i) => {
+                const esActiva = i === activa;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => ir(i)}
+                    aria-label={`Comunicado ${i + 1} de ${total}: ${c.titulo}`}
+                    aria-current={esActiva}
+                    className="group relative shrink-0 focus-visible:outline-none"
+                  >
+                    <span
+                      className={`relative block h-[68px] w-[51px] overflow-hidden rounded-lg ring-1 transition-all duration-300 sm:h-[76px] sm:w-[57px] ${
+                        esActiva
+                          ? "ring-2 ring-white"
+                          : "opacity-60 ring-white/15 group-hover:opacity-100 group-hover:ring-white/40 group-focus-visible:opacity-100 group-focus-visible:ring-white/60"
+                      }`}
+                    >
+                      {esActiva ? (
+                        // La miniatura activa no lleva layoutId: su imagen "vuela" al cartel grande.
+                        <span className="block h-full w-full opacity-40">
+                          <Cartel comunicado={c} compacto />
+                        </span>
+                      ) : (
+                        <motion.span layoutId={layoutIdDe(c)} transition={SPRING_LAYOUT} className="block h-full w-full overflow-hidden rounded-lg">
+                          <Cartel comunicado={c} compacto />
+                        </motion.span>
+                      )}
+                    </span>
+                    {/* Barra de progreso del avance automático */}
+                    <span className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-white/15">
+                      {esActiva && (
+                        <motion.span
+                          className="block h-full w-full origin-left rounded-full bg-white"
+                          style={{ scaleX: reduceMotion || total < 2 ? 1 : progreso }}
+                        />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 pb-[9px]">
+              <span className="mr-2 hidden text-[11px] font-semibold tabular-nums tracking-wider text-white/50 sm:inline">
+                {String(activa + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
+              </span>
+              {total > 1 && !reduceMotion && (
+                <button
+                  type="button"
+                  onClick={() => setDetenido((d) => !d)}
+                  aria-label={detenido ? "Reanudar avance automático" : "Detener avance automático"}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  {detenido ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={anterior}
+                disabled={total < 2}
+                aria-label="Comunicado anterior"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition-colors hover:bg-white hover:text-brand-deep disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={siguiente}
+                disabled={total < 2}
+                aria-label="Comunicado siguiente"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition-colors hover:bg-white hover:text-brand-deep disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
       </motion.div>
 
-      {/* ── Miniaturas y controles ── */}
-      <div className="mt-6 flex items-end justify-between gap-4 border-t border-white/10 px-5 py-4 sm:px-8 lg:px-10">
-        <div
-          role="group"
-          aria-label="Elegir comunicado"
-          className="-mx-1 flex min-w-0 gap-2.5 overflow-x-auto px-1 pb-1 pt-1 [scrollbar-width:none] sm:gap-3"
-        >
-          {comunicados.map((c, i) => {
-            const esActiva = i === activa;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => ir(i)}
-                aria-label={`Comunicado ${i + 1} de ${total}: ${c.titulo}`}
-                aria-current={esActiva}
-                className="group relative shrink-0 focus-visible:outline-none"
-              >
-                <span
-                  className={`relative block h-[68px] w-[51px] overflow-hidden rounded-lg ring-1 transition-all duration-300 sm:h-[76px] sm:w-[57px] ${
-                    esActiva
-                      ? "ring-2 ring-white"
-                      : "opacity-60 ring-white/15 group-hover:opacity-100 group-hover:ring-white/40 group-focus-visible:opacity-100 group-focus-visible:ring-white/60"
-                  }`}
-                >
-                  {esActiva ? (
-                    // La miniatura activa no lleva layoutId: su imagen "vuela" al cartel grande.
-                    <span className="block h-full w-full opacity-40">
-                      <Cartel comunicado={c} compacto />
-                    </span>
-                  ) : (
-                    <motion.span layoutId={layoutIdDe(c)} transition={SPRING_LAYOUT} className="block h-full w-full overflow-hidden rounded-lg">
-                      <Cartel comunicado={c} compacto />
-                    </motion.span>
-                  )}
-                </span>
-                {/* Barra de progreso del avance automático */}
-                <span className="mt-1.5 block h-[3px] w-full overflow-hidden rounded-full bg-white/15">
-                  {esActiva && (
-                    <motion.span
-                      className="block h-full w-full origin-left rounded-full bg-white"
-                      style={{ scaleX: reduceMotion || total < 2 ? 1 : progreso }}
-                    />
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5 pb-[9px]">
-          <span className="mr-2 hidden text-[11px] font-semibold tabular-nums tracking-wider text-white/50 sm:inline">
-            {String(activa + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}
-          </span>
-          {total > 1 && !reduceMotion && (
-            <button
-              type="button"
-              onClick={() => setDetenido((d) => !d)}
-              aria-label={detenido ? "Reanudar avance automático" : "Detener avance automático"}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              {detenido ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={anterior}
-            disabled={total < 2}
-            aria-label="Comunicado anterior"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition-colors hover:bg-white hover:text-brand-deep disabled:opacity-40"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={siguiente}
-            disabled={total < 2}
-            aria-label="Comunicado siguiente"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition-colors hover:bg-white hover:text-brand-deep disabled:opacity-40"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
