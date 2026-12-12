@@ -17,26 +17,33 @@ function resolveDocUrl(path: string): string {
   return p.startsWith(STORAGE_ROOT_PREFIX) ? storedFileUrl(p) : p;
 }
 
+/**
+ * Documentos públicos del condominio. Solo los reglamentos (`REGULATION`): los documentos
+ * internos (`INTERNAL_DOCUMENT`) son exclusivos de la administración y se filtran aquí, en
+ * la consulta, para que nunca salgan del servidor hacia el portal de condóminos.
+ */
 export async function listDocuments(session: CondominoTokenPayload) {
   const project = await getActiveProject(session.condominiumId);
-  if (!project) return { documentos: [] as Documento[] };
+  if (!project) return { documentos: [] as Documento[], proyecto: null };
 
   const docs = await prisma.projectDocument.findMany({
-    where: { projectId: project.id, isActive: true },
+    where: { projectId: project.id, isActive: true, documentType: "REGULATION" },
     orderBy: { uploadedAt: "desc" },
-    select: { id: true, fileName: true, documentType: true, storagePath: true },
+    select: { id: true, fileName: true, documentType: true, storagePath: true, mimeType: true, uploadedAt: true },
   });
 
-  const documentos = docs.map((d) => ({
+  const documentos: Documento[] = docs.map((d) => ({
     id_proyectos_documentos: d.id,
     nombre: d.fileName,
     archivo: resolveDocUrl(d.storagePath),
-    descripcion: null as string | null,
+    descripcion: null,
     activo: 1,
     id_proyectos: project.id,
-    id_cat_tipos_documento: d.documentType === "REGULATION" ? 1 : 2,
+    id_cat_tipos_documento: 1,
+    mimeType: d.mimeType,
+    fechaSubida: d.uploadedAt.toISOString(),
   }));
-  return { documentos };
+  return { documentos, proyecto: project.name };
 }
 
 export interface Documento {
@@ -46,7 +53,11 @@ export interface Documento {
   descripcion: string | null;
   activo: number;
   id_proyectos: string;
+  /** 1 = reglamento. El portal solo recibe reglamentos (ver listDocuments). */
   id_cat_tipos_documento: number;
+  mimeType?: string | null;
+  /** ISO de la fecha de carga. */
+  fechaSubida?: string;
 }
 
 function iconAndColor(typeName: string): { tipo_id: number; icono: string; color: string } {

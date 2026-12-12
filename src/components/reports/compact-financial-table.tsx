@@ -3,8 +3,8 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { cn } from "@/shared/utils/cn";
 
 /**
- * Antes `components/reports/CompactFinancialTable.js` del minisitio: puerto exacto de
- * `CompactFinancialTable` + `renderRowLabel` + `TABLE_TONE` del resumen financiero del panel.
+ * Tabla financiera compacta del Resumen Financiero (multi-año + desglose mensual). La usan
+ * el panel administrativo y el minisitio de condóminos, que es su espejo.
  */
 export interface FinancialTableYearSlice {
   year: number;

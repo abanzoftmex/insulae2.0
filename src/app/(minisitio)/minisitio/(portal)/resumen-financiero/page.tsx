@@ -1,40 +1,26 @@
 import type { Metadata } from "next";
 import { requireCondominoSession } from "@/shared/application/auth/condomino-session";
-import { getFinancialYears, getResumenFinanciero } from "@/modules/minisitio/infrastructure/queries/financials.queries";
-import { ResumenFinancieroView, type DatosAnio } from "./resumen-financiero-view";
-import { pickVisibleYears } from "./visible-years";
+import { FinancialSummaryReport, type FinancialSummarySearchParams } from "@/components/reports/financial-summary-report";
 
 export const metadata: Metadata = { title: "Resumen Financiero" };
 
-export default async function ResumenFinancieroPage() {
-  const session = await requireCondominoSession();
+export const dynamic = "force-dynamic";
 
-  // 1) Años con datos reales → tríptico de los 3 más recientes.
-  const dataAnios = await getFinancialYears(session).catch((e) => {
-    console.error("[minisitio] resumen-financiero (años):", e);
-    return null;
-  });
-  const { visibles, seleccionado } = pickVisibleYears(dataAnios);
-
-  // 2) Un ejercicio por consulta: los 3 en paralelo.
-  let datosPorAnio: Record<number, DatosAnio> = {};
-  let initialError: string | null = null;
-  try {
-    const entradas = await Promise.all(
-      visibles.map(async (year) => [year, await getResumenFinanciero(session, year)] as const),
-    );
-    datosPorAnio = Object.fromEntries(entradas);
-  } catch (e) {
-    console.error("[minisitio] resumen-financiero:", e);
-    initialError = "Error al cargar los datos financieros. Por favor, intenta de nuevo.";
-  }
+/**
+ * Resumen Financiero del portal: espejo exacto del módulo del panel (mismo componente, mismos
+ * datos consolidados del condominio). Abierto a todo condómino con sesión, como antes.
+ */
+export default async function ResumenFinancieroPage({
+  searchParams,
+}: {
+  searchParams?: Promise<FinancialSummarySearchParams>;
+}) {
+  await requireCondominoSession();
 
   return (
-    <ResumenFinancieroView
-      initialAnios={visibles}
-      initialAnio={seleccionado}
-      initialDatosPorAnio={datosPorAnio}
-      initialError={initialError}
+    <FinancialSummaryReport
+      searchParams={(await searchParams) ?? {}}
+      scopeNote="Ámbito: Val'Quirico · Datos consolidados del condominio · Periodo visual: 2024 / 2025 / 2026"
     />
   );
 }

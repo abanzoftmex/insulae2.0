@@ -13,15 +13,16 @@ import {
   getEstadoResultadoTotales,
   getExpenseConcepts,
   getFinancialYears,
-  getResumenFinanciero,
 } from "@/modules/minisitio/infrastructure/queries/financials.queries";
-import { getFeesReport, getGeneralReport, type FeesReportType } from "@/modules/minisitio/infrastructure/queries/reports.queries";
+import { getGeneralReport } from "@/modules/minisitio/infrastructure/queries/reports.queries";
 import { requirePropietario } from "../(portal)/_reportes/require-propietario";
 
 /**
- * Estado de resultados, reportes de cuotas y reporte general son solo para propietarios: la
- * misma regla que aplican sus page.tsx, también aquí para que no se salte llamando la acción.
- * El resumen financiero y los años disponibles siguen abiertos a todo condómino (como antes).
+ * Estado de resultados y reporte general son solo para propietarios: la misma regla que
+ * aplican sus page.tsx, también aquí para que no se salte llamando la acción. Los años
+ * disponibles siguen abiertos a todo condómino (como antes). El resumen financiero y los
+ * reportes de cuotas se pintan en el servidor con los componentes del panel
+ * (src/components/reports) y no pasan por aquí.
  */
 async function requirePropietarioSession() {
   const session = await requireCondominoSession();
@@ -70,17 +71,6 @@ export async function getEstadoResultadoEgresosConceptosAction(opcionId: string 
 export async function getExpenseConceptsAction(grupoId: string, anio: number | string) {
   const session = await requirePropietarioSession();
   return getExpenseConcepts(session, grupoId || "", toYear(anio));
-}
-
-/** Las cuatro consultas del resumen financiero en una sola ida al servidor. */
-export async function getResumenFinancieroAction(anio: number | string, fondoReserva = 0) {
-  const session = await requireCondominoSession();
-  return getResumenFinanciero(session, toYear(anio), fondoReserva);
-}
-
-export async function getFeesReportAction(input: { tipo: FeesReportType; page?: number; limit?: number }) {
-  const session = await requirePropietarioSession();
-  return getFeesReport(session, input);
 }
 
 export async function getGeneralReportAction() {

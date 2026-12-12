@@ -1,28 +1,27 @@
 import type { Metadata } from "next";
 import { requireCondominoSession } from "@/shared/application/auth/condomino-session";
-import { getFeesReport, type FeesReport } from "@/modules/minisitio/infrastructure/queries/reports.queries";
+import { msPath } from "@/components/minisitio/paths";
+import { ExtraordinaryFeeReport, type FeeReportSearchParams } from "@/components/reports/fee-report";
 import { requirePropietario } from "../_reportes/require-propietario";
-import { ReporteCuotasExtraordinariaView } from "./reporte-cuotas-extraordinaria-view";
 
 export const metadata: Metadata = { title: "Reporte de Cuotas Extraordinarias" };
 
-/** Registros por página con los que abría la pantalla vieja. */
-const LIMIT_INICIAL = 30;
+export const dynamic = "force-dynamic";
 
-export default async function ReporteCuotasExtraordinariaPage() {
+/**
+ * Reporte de Cuotas Extraordinarias del portal: espejo del "Estado de Cartera
+ * Extraordinaria" del panel (mismo componente y datos), sin la columna de acciones ni los
+ * botones de la administración. Solo para propietarios.
+ */
+export default async function ReporteCuotasExtraordinariaPage(props: { searchParams: Promise<FeeReportSearchParams> }) {
   const session = await requireCondominoSession();
   await requirePropietario(session);
 
-  let initialData: FeesReport | null = null;
-  let initialError: string | null = null;
-  try {
-    initialData = await getFeesReport(session, { tipo: "extraordinaria", page: 1, limit: LIMIT_INICIAL });
-  } catch (error) {
-    console.error("[minisitio] reporte-cuotas-extraordinaria:", error);
-    initialError = "Error al cargar reporte";
-  }
-
   return (
-    <ReporteCuotasExtraordinariaView initialData={initialData} initialLimit={LIMIT_INICIAL} initialError={initialError} />
+    <ExtraordinaryFeeReport
+      searchParams={await props.searchParams}
+      basePath={msPath("/reporte-cuotas-extraordinaria")}
+      tableBleedClassName="-mx-4 sm:-mx-6 lg:-mx-8 -mb-4 sm:-mb-6 lg:-mb-8"
+    />
   );
 }

@@ -233,16 +233,6 @@ export function mapEgresosGrupos(fin: Financials, anio: number) {
 
 export type EgresosGrupos = ReturnType<typeof mapEgresosGrupos>;
 
-/** Formato que usa resumen-financiero: meses = [{mes, total}], + totalAnual. */
-export function groupToMensual(group: FinancialGroup, anio: number) {
-  const mm = monthsObj(group, anio);
-  const meses: { mes: number; total: number }[] = [];
-  for (let m = 1; m <= 12; m++) meses.push({ mes: m, total: mm[m] || 0 });
-  return { id: group.id, nombre: group.nombre, totalAnual: annualForYear(group, anio), meses, categorias: [] as unknown[] };
-}
-
-export type GrupoMensual = ReturnType<typeof groupToMensual>;
-
 // ---- Estado de resultados ----
 
 export async function getEstadoResultadoTotales(session: CondominoTokenPayload, anio: number) {
@@ -348,83 +338,3 @@ export async function getExpenseConcepts(session: CondominoTokenPayload, groupId
 }
 
 export type ExpenseConcepts = Awaited<ReturnType<typeof getExpenseConcepts>>;
-
-// ---- Resumen financiero ----
-
-export async function getBalanceOrdinarias(session: CondominoTokenPayload, anio: number) {
-  const fin = await getFinancials(session, [anio]);
-  return {
-    success: true as const,
-    anio,
-    ingresosMensuales: fin.income.ordinaryGroups.map((g) => groupToMensual(g, anio)),
-    otrosIngresos: fin.income.otherIncome.map((g) => groupToMensual(g, anio)),
-    egresosMensuales: fin.expense.groups.map((g) => groupToMensual(g, anio)),
-  };
-}
-
-export async function getBalanceExtraordinarias(session: CondominoTokenPayload, anio: number) {
-  const fin = await getFinancials(session, [anio]);
-  return {
-    success: true as const,
-    anio,
-    ingresosMensuales: fin.income.extraordinaryGroups.map((g) => groupToMensual(g, anio)),
-    otrosIngresos: [] as GrupoMensual[],
-    egresosMensuales: [] as GrupoMensual[],
-  };
-}
-
-function emptyMonths(): MonthMap {
-  const meses: MonthMap = {};
-  for (let m = 1; m <= 12; m++) meses[m] = 0;
-  return meses;
-}
-
-/**
- * Cuentas por cobrar ordinarias (cartera). Estructura válida con importes en cero: el
- * minisitio independiente tampoco la calculaba (sin equivalente en insulae2.0 todavía).
- */
-export function getCuentasOrdinarias(anio: number, fondoReserva = 0) {
-  return {
-    success: true as const,
-    anio,
-    ordinarias: {
-      cuotasOrdinarias: { id: null, nombre: "Cuotas", totalGeneral: 0, totalAnualMeses: 0, meses: emptyMonths() },
-      fondoReserva,
-      otrosGrupos: [] as unknown[],
-      totalAnual: 0,
-      totalAnualMeses: 0,
-      carteraVencida: 0,
-    },
-    extraordinarias: { grupos: [] as unknown[], totalAnual: 0 },
-  };
-}
-
-/** Cuentas por cobrar extraordinarias. Estructura válida (vacía), igual que en el minisitio. */
-export function getCuentasExtraordinarias(anio: number) {
-  return { success: true as const, anio, extraordinarias: { grupos: [] as unknown[], totalAnual: 0 } };
-}
-
-/** Las cuatro consultas del resumen financiero en una sola ida al servidor. */
-export async function getResumenFinanciero(session: CondominoTokenPayload, anio: number, fondoReserva = 0) {
-  const fin = await getFinancials(session, [anio]);
-  return {
-    balanceOrdinarias: {
-      success: true as const,
-      anio,
-      ingresosMensuales: fin.income.ordinaryGroups.map((g) => groupToMensual(g, anio)),
-      otrosIngresos: fin.income.otherIncome.map((g) => groupToMensual(g, anio)),
-      egresosMensuales: fin.expense.groups.map((g) => groupToMensual(g, anio)),
-    },
-    cuentasOrdinarias: getCuentasOrdinarias(anio, fondoReserva),
-    balanceExtraordinarias: {
-      success: true as const,
-      anio,
-      ingresosMensuales: fin.income.extraordinaryGroups.map((g) => groupToMensual(g, anio)),
-      otrosIngresos: [] as GrupoMensual[],
-      egresosMensuales: [] as GrupoMensual[],
-    },
-    cuentasExtraordinarias: getCuentasExtraordinarias(anio),
-  };
-}
-
-export type ResumenFinanciero = Awaited<ReturnType<typeof getResumenFinanciero>>;

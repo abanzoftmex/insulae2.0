@@ -14,6 +14,8 @@ export interface FeeReportFilter {
   pageSize?: number;
   /** Tipo de reporte (para saber qué ChargeGroups y cargos mapear). Por defecto ORDINARY */
   reportType?: "ORDINARY" | "EXTRAORDINARY";
+  /** Búsqueda por código, nombre o ubicación del área. Las fracciones de un área que coincide se conservan. */
+  search?: string;
 }
 
 /** Pago real registrado para un mes específico (de PaymentDetail) */

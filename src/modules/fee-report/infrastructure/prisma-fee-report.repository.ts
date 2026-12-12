@@ -130,6 +130,33 @@ async function resolveCondominium() {
   );
 }
 
+// ─── búsqueda ─────────────────────────────────────────────────────────────────
+
+function normalizeSearch(value: string | null | undefined): string {
+  return (value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Filtra por código, nombre o ubicación. Si un área raíz coincide se conservan también sus
+ * fracciones (FAP), para que el bloque AP → FAPs no quede partido.
+ */
+function filterBySearch(areas: AreaMeta[], search: string | undefined): AreaMeta[] {
+  const term = normalizeSearch(search);
+  if (!term) return areas;
+
+  const matches = (a: AreaMeta) =>
+    [a.code, a.name, a.zone].some((field) => normalizeSearch(field).includes(term));
+
+  const matchedIds = new Set(areas.filter(matches).map((a) => a.id));
+  return areas.filter(
+    (a) => matchedIds.has(a.id) || (a.parentPrivateAreaId !== null && matchedIds.has(a.parentPrivateAreaId)),
+  );
+}
+
 // ─── ordenamiento jerárquico ──────────────────────────────────────────────────
 // Orden: AP raíz (sortOrder, name) → FAPs de cada AP (sortOrder, name)
 // Replica exactamente el comportamiento del legacy
@@ -217,7 +244,10 @@ export class PrismaFeeReportRepository implements FeeReportRepository {
     })) as AreaMeta[];
 
     // Contabilizar únicamente las áreas cuyo useType sea válido para representar una unidad computable
-    const allAreasMeta = allRawAreas.filter((a) => hasValidUseType(a.useType));
+    const allAreasMeta = filterBySearch(
+      allRawAreas.filter((a) => hasValidUseType(a.useType)),
+      filter.search,
+    );
 
     const totalAreas = allAreasMeta.length;
     if (totalAreas === 0) {
