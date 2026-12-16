@@ -8,7 +8,6 @@ import { getUserPermissions, hasPermission } from "@/shared/application/auth/per
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageBackBadge } from "@/components/ui/page-back-badge";
-import { Badge } from "@/components/ui/badge";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -47,31 +46,32 @@ export default async function RolesPage() {
   ]);
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-brand">
-        <div className="flex items-start gap-3">
-          <PageBackBadge className="mt-1.5 shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <h1 className="text-3xl font-bold text-brand tracking-tighter uppercase">Catálogo de Roles</h1>
-            <Badge variant="brand" className="w-fit rounded-full px-4 py-2 text-[10px] tracking-widest">Control de Acceso</Badge>
-            <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
-              {condominium.name} · Roles y permisos de usuarios del sistema.
+    <div className="space-y-5 animate-in fade-in duration-500">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <PageBackBadge className="shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h1 className="text-2xl sm:text-[26px] font-bold text-[#1f2f37] tracking-tight leading-tight">
+              Catálogo de roles
+            </h1>
+            <p className="text-xs text-[#6b7280]">
+              {condominium.name} · Roles y permisos de usuarios del sistema
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center rounded-full border border-line bg-white p-1 shadow-xs self-start md:self-end shrink-0">
+        <div className="inline-flex items-center rounded-xl border border-[#e2e6eb] bg-[#eceff2] p-1 self-start md:self-center shrink-0">
           <Link
             href="/listado-roles"
-            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-brand text-white shadow-xs"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#1f2f37] shadow-2xs"
           >
-            Roles y Permisos
+            Roles y permisos
           </Link>
           <Link
             href="/paquetes-comerciales"
-            className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest text-ink-soft hover:text-brand transition-colors"
+            className="px-4 py-1.5 rounded-lg text-xs font-medium text-[#5b6470] hover:text-[#1f2f37] transition-colors"
           >
-            Paquetes Comerciales
+            Paquetes comerciales
           </Link>
         </div>
       </div>

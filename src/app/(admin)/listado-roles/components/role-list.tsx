@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import {
   Ban,
   CheckCircle2,
-  Edit2,
-  Eye,
   Palette,
+  Pencil,
   Pin,
+  Plus,
+  Search,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -28,15 +28,11 @@ import {
   getRoleVisualCategoryLabel,
   type RoleVisualCategory,
 } from "@/modules/role/domain/role-protection";
-import { getRoleBadgeStyles, resolveRoleColor } from "@/modules/role/domain/role-colors";
 import {
   deactivateRoleAction,
   deleteRoleAction,
   getRoleDeactivationImpactAction,
 } from "../actions";
-import { DataTable, type DataTableColumn } from "@/components/data-table/data-table";
-import { Badge } from "@/components/ui/badge";
-import { StatCard } from "@/components/ui/stat-card";
 import { DeactivateRoleModal } from "./deactivate-role-modal";
 import { RolePermissionsModal } from "./role-permissions-modal";
 import { isPinnedMasterRole, pinMasterRoleFirst } from "./role-list-ordering";
@@ -58,6 +54,36 @@ interface NotificationState {
 }
 
 type StatusFilter = "all" | "active" | "inactive";
+
+function CrudCountPill({
+  count,
+  tone,
+}: {
+  count: number;
+  tone: "read" | "create" | "update" | "delete";
+}) {
+  const toneClass =
+    count === 0
+      ? "bg-[#f3f4f6] border-[#e5e7eb] text-[#6b7280]"
+      : tone === "read"
+        ? "bg-[#ecfdf5] border-[#bbf7d0] text-[#15803d]"
+        : tone === "create"
+          ? "bg-[#ecfeff] border-[#bae6fd] text-[#0369a1]"
+          : tone === "update"
+            ? "bg-[#fffbeb] border-[#fde68a] text-[#b45309]"
+            : "bg-[#fff1f2] border-[#fecdd3] text-[#be123c]";
+
+  return (
+    <span
+      className={cn(
+        "inline-flex min-w-[42px] items-center justify-center rounded-lg border px-2.5 py-1 text-xs font-bold tabular-nums",
+        toneClass,
+      )}
+    >
+      {count}
+    </span>
+  );
+}
 
 export function RoleList({
   roles,
@@ -246,393 +272,132 @@ export function RoleList({
     });
   };
 
-  const columns: DataTableColumn<Role>[] = [
-    {
-      header: "Nombre del Rol",
-      accessorKey: "name",
-      cell: (row) => {
-        const isProtected = isReservedSystemRole(row);
-        const resolvedColor = resolveRoleColor(row);
-        const styles = getRoleBadgeStyles(resolvedColor);
-        const category = getRoleVisualCategory(row);
-        const categoryLabel = getRoleVisualCategoryLabel(category);
-        return (
-          <div className={row.isActive ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-2 opacity-60"}>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[9px] font-bold tracking-widest shrink-0",
-                category === "PATRIMONIAL"
-                  ? "border-emerald-300"
-                  : category === "MINISITIO"
-                    ? "border-amber-300"
-                    : isProtected
-                      ? "border-amber-300"
-                      : "border-line"
-              )}
-              style={{
-                color: styles.color,
-                backgroundColor: styles.backgroundColor,
-                borderColor: styles.borderColor,
-              }}
-            >
-              <span
-                className="h-1.5 w-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: styles.dotColor }}
-              />
-              {categoryLabel}
-            </span>
-            <span className="font-bold text-sm" style={{ color: styles.color }}>{row.name}</span>
-            {isPinnedMasterRole(row) && (
-              <span
-                title="Rol fijado al inicio del listado"
-                className="inline-flex items-center gap-1 rounded-full border border-brand/25 bg-brand/5 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand"
-              >
-                <Pin className="h-2.5 w-2.5" aria-hidden="true" />
-                Fijado
-              </span>
-            )}
-            {isProtected && category === "ADMINISTRATIVO" && (
-              <span className="text-[9px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
-                Protegido
-              </span>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      header: "Descripción",
-      accessorKey: "description",
-      cell: (row) =>
-        row.description ? (
-          <span className={row.isActive ? "text-[11px] text-ink-soft" : "text-[11px] text-ink-soft/60"}>
-            {row.description}
-          </span>
-        ) : (
-          <span className="text-[10px] text-ink-soft/30 italic">Sin descripción</span>
-        ),
-    },
-    {
-      header: "Estado",
-      accessorKey: "isActive",
-      cell: (row) =>
-        row.isActive ? (
-          <Badge
-            variant="success"
-            className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest"
-          >
-            Activo
-          </Badge>
-        ) : (
-          <Badge
-            variant="danger"
-            className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest"
-          >
-            Inactivo
-          </Badge>
-        ),
-    },
-    {
-      header: "Permisos",
-      accessorKey: "permissions",
-      cell: (row) => {
-        const summary = summarizeRolePermissions(
-          row.permissions,
-          operationalModules,
-          row.isActive
-        );
-        const category = getRoleVisualCategory(row);
-
-        if (!row.isActive) {
-          return (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge
-                variant="outline"
-                className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest text-ink-soft/70"
-              >
-                Deshabilitados (0 / {summary.maxPermissions})
-              </Badge>
-            </div>
-          );
-        }
-
-        if (category === "MINISITIO") {
-          return (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest bg-amber-50 text-amber-800 border-amber-300"
-              >
-                Solo Minisitio · Acceso exclusivo a portal condómino
-              </Badge>
-              <button
-                type="button"
-                onClick={() => setDetailRole(row)}
-                aria-label={`Ver detalle de permisos del rol ${row.name}`}
-                className="inline-flex min-h-6 items-center gap-1 rounded-full border border-line bg-canvas/60 px-2 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-mint/60 transition-colors"
-              >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                <span>Ver</span>
-              </button>
-            </div>
-          );
-        }
-
-        if (category === "PATRIMONIAL") {
-          return (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest bg-emerald-50 text-emerald-800 border-emerald-300"
-              >
-                Rol Patrimonial · Participación en el condominio y de unidad
-              </Badge>
-              <button
-                type="button"
-                onClick={() => setDetailRole(row)}
-                aria-label={`Ver detalle del rol patrimonial ${row.name}`}
-                className="inline-flex min-h-6 items-center gap-1 rounded-full border border-line bg-canvas/60 px-2 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-mint/60 transition-colors"
-              >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                <span>Ver</span>
-              </button>
-            </div>
-          );
-        }
-
-        if (summary.totalGranted === 0) {
-          return (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-ink-soft/50 italic">
-                0 / {summary.maxPermissions} permisos
-              </span>
-              <button
-                type="button"
-                onClick={() => setDetailRole(row)}
-                aria-label={`Ver detalle de permisos del rol ${row.name}`}
-                className="inline-flex min-h-6 items-center gap-1 rounded-full border border-line bg-canvas/60 px-2 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-mint/60 transition-colors"
-              >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                <span>Ver</span>
-              </button>
-            </div>
-          );
-        }
-
-        const chips = [
-          { label: "Leer", count: summary.readCount, activeTone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-          { label: "Crear", count: summary.createCount, activeTone: "bg-cyan-50 text-cyan-800 border-cyan-200" },
-          { label: "Editar", count: summary.updateCount, activeTone: "bg-amber-50 text-amber-800 border-amber-200" },
-          { label: "Eliminar", count: summary.deleteCount, activeTone: "bg-rose-50 text-rose-800 border-rose-200" },
-        ];
-
-        return (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge
-                variant="success"
-                className="rounded-full px-2.5 py-1 text-[9px] font-bold tracking-widest"
-              >
-                {summary.totalGranted} / {summary.maxPermissions} permisos
-              </Badge>
-              <span className="text-[10px] font-semibold text-ink-soft">
-                {summary.modulesWithAccess} módulo{summary.modulesWithAccess !== 1 ? "s" : ""}
-              </span>
-              <button
-                type="button"
-                onClick={() => setDetailRole(row)}
-                aria-label={`Ver detalle de permisos del rol ${row.name}`}
-                className="inline-flex min-h-6 items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5 text-[10px] font-semibold text-brand hover:bg-brand-mint/60 transition-colors"
-              >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                <span>Detalle</span>
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {chips.map((chip) => (
-                <span
-                  key={chip.label}
-                  className={cn(
-                    "inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums",
-                    chip.count > 0
-                      ? chip.activeTone
-                      : "bg-canvas/50 text-ink-soft/45 border-line"
-                  )}
-                >
-                  {chip.label} {chip.count}
-                </span>
-              ))}
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      header: "Acción",
-      accessorKey: "_actions",
-      align: "right",
-      cell: (row) => {
-        const isProtected = isReservedSystemRole(row);
-        const category = getRoleVisualCategory(row);
-        const categoryLabel = getRoleVisualCategoryLabel(category);
-        return (
-        <div className="flex items-center justify-end gap-1.5">
-          {canUpdate &&
-            (isProtected ? (
-              <Link
-                href={`/listado-roles/${row.id}`}
-                title={`Rol reservado del sistema (${categoryLabel}): personalizar color`}
-                aria-label={`Ver y personalizar color de rol ${categoryLabel.toLowerCase()} ${row.name}`}
-                className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors"
-              >
-                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : row.isActive ? (
-              <Link
-                href={`/listado-roles/${row.id}`}
-                title="Editar rol"
-                aria-label={`Editar rol ${row.name}`}
-                className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-full bg-cyan-100 text-cyan-800 hover:bg-cyan-200 transition-colors"
-              >
-                <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : (
-              <span
-                title="Un rol inactivo no puede editarse"
-                aria-label={`Editar rol ${row.name} (deshabilitado)`}
-                className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-full bg-canvas text-ink-soft/35 border border-line cursor-not-allowed"
-              >
-                <Edit2 className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            ))}
-
-          {canDeactivate && (
-            <button
-              type="button"
-              onClick={() => handleOpenDeactivateModal(row)}
-              disabled={!row.isActive || isProtected || isPending || isDeactivating}
-              title={
-                isProtected
-                  ? `Rol reservado (${categoryLabel}): no puede desactivarse`
-                  : row.isActive
-                    ? "Bloquear / Desactivar rol"
-                    : "Este rol ya está desactivado"
-              }
-              aria-label={`Bloquear / desactivar rol ${row.name}`}
-              className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-full bg-amber-100 text-amber-800 border border-amber-200 hover:bg-amber-600 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-
-          {canDelete && (
-            <button
-              type="button"
-              onClick={() => handleDelete(row)}
-              disabled={!row.isActive || isProtected || isPending || isDeactivating}
-              className="h-9 w-9 sm:h-8 sm:w-8 flex items-center justify-center rounded-full bg-danger/15 text-danger border border-danger/20 hover:bg-danger hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title={
-                isProtected
-                  ? `Rol reservado (${categoryLabel}): no puede eliminarse`
-                  : row.isActive
-                    ? "Eliminar rol"
-                    : "Este rol ya está inactivo"
-              }
-              aria-label={`Eliminar rol ${row.name}`}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-        );
-      },
-    },
-  ];
+  const isTotalSelected = categoryFilter === "all" && statusFilter === "all";
 
   return (
-    <>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-        <StatCard
-          accent="brand"
-          label="Total Roles"
-          value={stats.total}
-          hint={`${stats.active} activos · ${stats.inactive} inactivos`}
-          icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-        <StatCard
-          accent="cyan"
-          label="Administrativos"
-          value={stats.admin}
-          hint="Panel y módulos"
-          icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-        <StatCard
-          accent="lime"
-          label="Patrimoniales"
-          value={stats.patrimonial}
-          hint="Condómino y residencial"
-          icon={<Palette className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-        <StatCard
-          accent="gold"
-          label="Solo Minisitio"
-          value={stats.minisitio}
-          hint="Portal condómino"
-          icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-      </div>
+    <div className="space-y-5">
+      {/* Barra unificada de indicadores y filtros */}
+      <div
+        className="rounded-2xl border border-[#e5e9ee] bg-white p-2 shadow-2xs grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1"
+        role="group"
+        aria-label="Indicadores y filtros de roles"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setCategoryFilter("all");
+            setStatusFilter("all");
+          }}
+          aria-pressed={isTotalSelected}
+          className={cn(
+            "text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+            isTotalSelected ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+          )}
+        >
+          <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+            {stats.total}
+          </p>
+          <p className="mt-1.5 text-xs font-medium text-[#5b6470]">Total de roles</p>
+        </button>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-white p-1 shadow-xs" role="group" aria-label="Filtrar roles por categoría">
-          {(
-            [
-              { id: "all", label: `Todos (${stats.total})` },
-              { id: "ADMINISTRATIVO", label: `Administrativos (${stats.admin})` },
-              { id: "PATRIMONIAL", label: `Patrimoniales (${stats.patrimonial})` },
-              { id: "MINISITIO", label: `Minisitio (${stats.minisitio})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setCategoryFilter(tab.id)}
-              aria-pressed={categoryFilter === tab.id}
-              className={cn(
-                "min-h-8 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors",
-                categoryFilter === tab.id
-                  ? "bg-brand text-white shadow-xs"
-                  : "text-ink-soft hover:bg-canvas hover:text-ink"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) =>
+              prev === "ADMINISTRATIVO" ? "all" : "ADMINISTRATIVO",
+            )
+          }
+          aria-pressed={categoryFilter === "ADMINISTRATIVO"}
+          className={cn(
+            "text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+            categoryFilter === "ADMINISTRATIVO" ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+          )}
+        >
+          <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+            {stats.admin}
+          </p>
+          <p className="mt-1.5 text-xs font-medium text-[#5b6470]">Administrativos</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) =>
+              prev === "PATRIMONIAL" ? "all" : "PATRIMONIAL",
+            )
+          }
+          aria-pressed={categoryFilter === "PATRIMONIAL"}
+          className={cn(
+            "text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+            categoryFilter === "PATRIMONIAL" ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+          )}
+        >
+          <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+            {stats.patrimonial}
+          </p>
+          <p className="mt-1.5 text-xs font-medium text-[#5b6470]">Patrimoniales</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setCategoryFilter((prev) =>
+              prev === "MINISITIO" ? "all" : "MINISITIO",
+            )
+          }
+          aria-pressed={categoryFilter === "MINISITIO"}
+          className={cn(
+            "text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+            categoryFilter === "MINISITIO" ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+          )}
+        >
+          <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+            {stats.minisitio}
+          </p>
+          <p className="mt-1.5 text-xs font-medium text-[#5b6470]">Solo minisitio</p>
+        </button>
+
+        <div className="lg:border-l lg:border-[#e5e9ee] lg:pl-2">
+          <button
+            type="button"
+            onClick={() =>
+              setStatusFilter((prev) => (prev === "active" ? "all" : "active"))
+            }
+            aria-pressed={statusFilter === "active"}
+            className={cn(
+              "w-full text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+              statusFilter === "active" ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+            )}
+          >
+            <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+              {stats.active}
+            </p>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#5b6470]">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+              Activos
+            </p>
+          </button>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-white p-1 shadow-xs self-start sm:self-end" role="group" aria-label="Filtrar roles por estado">
-          {(
-            [
-              { id: "all", label: `Todos (${stats.total})` },
-              { id: "active", label: `Activos (${stats.active})` },
-              { id: "inactive", label: `Inactivos (${stats.inactive})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              aria-pressed={statusFilter === tab.id}
-              className={cn(
-                "min-h-8 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors",
-                statusFilter === tab.id
-                  ? "bg-brand text-white shadow-xs"
-                  : "text-ink-soft hover:bg-canvas hover:text-ink"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"))
+          }
+          aria-pressed={statusFilter === "inactive"}
+          className={cn(
+            "text-left rounded-xl px-4 py-3 transition-colors cursor-pointer",
+            statusFilter === "inactive" ? "bg-[#eef2f6]" : "hover:bg-[#f6f8fa]",
+          )}
+        >
+          <p className="text-2xl font-bold tracking-tight text-[#1f2f37] tabular-nums leading-none">
+            {stats.inactive}
+          </p>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#5b6470]">
+            <span className="h-2 w-2 rounded-full bg-slate-400 shrink-0" />
+            Inactivos
+          </p>
+        </button>
       </div>
 
       {notification && (
@@ -641,8 +406,8 @@ export function RoleList({
           aria-live={notification.type === "error" ? "assertive" : "polite"}
           className={
             notification.type === "success"
-              ? "mb-2 flex items-start justify-between gap-3 rounded-card border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 shadow-sm"
-              : "mb-2 flex items-start justify-between gap-3 rounded-card border border-danger/30 bg-danger/10 px-4 py-3 text-danger shadow-sm"
+              ? "flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950 shadow-2xs"
+              : "flex items-start justify-between gap-3 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-danger shadow-2xs"
           }
         >
           <div className="flex items-start gap-2.5 min-w-0">
@@ -667,15 +432,267 @@ export function RoleList({
         </div>
       )}
 
-      <DataTable
-        title="Configuración de Roles"
-        count={filtered.length}
-        data={filtered}
-        columns={columns}
-        onSearch={setSearch}
-        addLabel={canCreate ? "Nuevo Rol" : undefined}
-        onAdd={canCreate ? () => router.push("/listado-roles/nuevo") : undefined}
-      />
+      {/* Tabla principal de Configuración de roles */}
+      <div className="overflow-hidden rounded-2xl border border-[#e5e9ee] bg-white shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#edf0f4]">
+          <h2 className="text-[15px] font-bold text-[#1f2f37] tracking-tight">
+            Configuración de roles
+          </h2>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6b7280]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar rol"
+                aria-label="Buscar rol"
+                className="h-10 w-full sm:w-64 rounded-xl border border-transparent bg-[#f1f4f7] pl-9 pr-3 text-xs font-medium text-[#1f2f37] placeholder:text-[#6b7280] focus:border-[#cbd5e1] focus:bg-white focus:outline-none transition-colors"
+              />
+            </div>
+
+            {canCreate && (
+              <Link
+                href="/listado-roles/nuevo"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#253742] px-4 text-xs font-semibold text-white hover:bg-[#1b2932] transition-colors shrink-0 shadow-2xs"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Nuevo rol</span>
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[#edf0f4] text-[11px] font-semibold text-[#6b7280]">
+                <th className="py-3 pl-5 pr-3">Rol</th>
+                <th className="py-3 px-3">Descripción</th>
+                <th className="py-3 px-3">Estado</th>
+                <th className="py-3 px-3">Permisos</th>
+                <th className="py-3 px-2.5 text-center text-[#15803d]">Leer</th>
+                <th className="py-3 px-2.5 text-center text-[#0369a1]">Crear</th>
+                <th className="py-3 px-2.5 text-center text-[#b45309]">Editar</th>
+                <th className="py-3 px-2.5 text-center text-[#be123c]">Eliminar</th>
+                <th className="py-3 pl-3 pr-5 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/80 text-xs">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 px-5 text-center text-xs text-[#6b7280]">
+                    No se encontraron roles que coincidan con el filtro aplicado.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((row, index) => {
+                  const isProtected = isReservedSystemRole(row);
+                  const category = getRoleVisualCategory(row);
+                  const categoryLabel = getRoleVisualCategoryLabel(category);
+                  const isPinned = isPinnedMasterRole(row);
+                  const summary = summarizeRolePermissions(
+                    row.permissions,
+                    operationalModules,
+                    row.isActive,
+                  );
+                  const isPanelRole = category === "ADMINISTRATIVO";
+                  const rowBg =
+                    index % 2 === 0
+                      ? "bg-[#f4f7fb]/85 hover:bg-[#ebf1f8]"
+                      : "bg-[#fdf7ea]/90 hover:bg-[#f8eed9]";
+
+                  return (
+                    <tr
+                      key={row.id}
+                      className={cn(
+                        "transition-colors",
+                        rowBg,
+                        !row.isActive && "opacity-70",
+                      )}
+                    >
+                      {/* Rol */}
+                      <td className="py-4 pl-5 pr-3 align-middle min-w-[210px]">
+                        <div className="font-bold text-[13.5px] leading-snug text-[#1f2f37]">
+                          {row.name}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#6b7280]">
+                          <span>{categoryLabel}</span>
+                          {isPinned && (
+                            <span
+                              title="Rol fijado al inicio del listado"
+                              className="inline-flex items-center gap-1 text-[#5b6470] font-medium"
+                            >
+                              <Pin className="h-3 w-3" aria-hidden="true" />
+                              Fijado
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Descripción */}
+                      <td className="py-4 px-3 align-middle max-w-[200px]">
+                        {row.description ? (
+                          <span className="font-semibold text-xs text-[#1f2f37] leading-snug">
+                            {row.description}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#9ca3af] italic">Sin descripción</span>
+                        )}
+                      </td>
+
+                      {/* Estado */}
+                      <td className="py-4 px-3 align-middle whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f2f37]">
+                          <span
+                            className={cn(
+                              "h-2 w-2 rounded-full shrink-0",
+                              row.isActive ? "bg-emerald-500" : "bg-slate-400",
+                            )}
+                          />
+                          {row.isActive ? "Activo" : "Inactivo"}
+                        </span>
+                      </td>
+
+                      {/* Permisos (clic abre modal de detalle) */}
+                      <td className="py-4 px-3 align-middle whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setDetailRole(row)}
+                          title={`Ver detalle de permisos del rol ${row.name}`}
+                          className="text-left group cursor-pointer focus-visible:outline-none focus-visible:underline"
+                        >
+                          {!row.isActive ? (
+                            <>
+                              <div className="text-xs font-semibold text-[#6b7280]">
+                                0 <span className="font-normal">de {summary.maxPermissions}</span>
+                              </div>
+                              <div className="text-[11px] text-[#9ca3af]">Deshabilitados</div>
+                            </>
+                          ) : !isPanelRole ? (
+                            <>
+                              <div className="text-xs font-semibold text-[#1f2f37] group-hover:text-brand">
+                                {category === "MINISITIO" ? "Solo minisitio" : "Rol patrimonial"}
+                              </div>
+                              <div className="text-[11px] text-[#6b7280]">Ver detalle</div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="text-xs text-[#6b7280] group-hover:text-brand">
+                                <span className="font-bold text-[13px] text-[#1f2f37] group-hover:text-brand tabular-nums">
+                                  {summary.totalGranted}
+                                </span>{" "}
+                                de {summary.maxPermissions}
+                              </div>
+                              <div className="text-[11px] text-[#6b7280] tabular-nums">
+                                {summary.modulesWithAccess} módulo{summary.modulesWithAccess !== 1 ? "s" : ""}
+                              </div>
+                            </>
+                          )}
+                        </button>
+                      </td>
+
+                      {/* Leer / Crear / Editar / Eliminar */}
+                      <td className="py-4 px-2.5 align-middle text-center">
+                        <CrudCountPill count={isPanelRole ? summary.readCount : 0} tone="read" />
+                      </td>
+                      <td className="py-4 px-2.5 align-middle text-center">
+                        <CrudCountPill count={isPanelRole ? summary.createCount : 0} tone="create" />
+                      </td>
+                      <td className="py-4 px-2.5 align-middle text-center">
+                        <CrudCountPill count={isPanelRole ? summary.updateCount : 0} tone="update" />
+                      </td>
+                      <td className="py-4 px-2.5 align-middle text-center">
+                        <CrudCountPill count={isPanelRole ? summary.deleteCount : 0} tone="delete" />
+                      </td>
+
+                      {/* Acciones */}
+                      <td className="py-4 pl-3 pr-5 align-middle">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {canUpdate &&
+                            (isProtected ? (
+                              <Link
+                                href={`/listado-roles/${row.id}`}
+                                title={`Rol reservado (${categoryLabel}): personalizar color`}
+                                aria-label={`Personalizar color de rol ${row.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#5b6470] hover:bg-black/5 hover:text-[#1f2f37] transition-colors"
+                              >
+                                <Palette className="h-4 w-4" aria-hidden="true" />
+                              </Link>
+                            ) : row.isActive ? (
+                              <Link
+                                href={`/listado-roles/${row.id}`}
+                                title="Editar rol"
+                                aria-label={`Editar rol ${row.name}`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#4b5563] hover:bg-black/5 hover:text-[#1f2f37] transition-colors"
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </Link>
+                            ) : (
+                              <span
+                                title="Un rol inactivo no puede editarse"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#9ca3af]/50 cursor-not-allowed"
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                            ))}
+
+                          {canDeactivate && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDeactivateModal(row)}
+                              disabled={!row.isActive || isProtected || isPending || isDeactivating}
+                              title={
+                                isProtected
+                                  ? `Rol reservado (${categoryLabel}): no puede desactivarse`
+                                  : row.isActive
+                                    ? "Bloquear / Desactivar rol"
+                                    : "Este rol ya está desactivado"
+                              }
+                              aria-label={`Bloquear / desactivar rol ${row.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#4b5563] hover:bg-black/5 hover:text-[#1f2f37] transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <Ban className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(row)}
+                              disabled={!row.isActive || isProtected || isPending || isDeactivating}
+                              title={
+                                isProtected
+                                  ? `Rol reservado (${categoryLabel}): no puede eliminarse`
+                                  : row.isActive
+                                    ? "Eliminar rol"
+                                    : "Este rol ya está inactivo"
+                              }
+                              aria-label={`Eliminar rol ${row.name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#be123c] hover:bg-rose-50 transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Pie de conteo */}
+      <p className="px-1 text-xs font-medium text-[#6b7280]">
+        Mostrando {filtered.length} de {roles.length} roles
+      </p>
 
       <DeactivateRoleModal
         isOpen={isDeactivateModalOpen}
@@ -695,6 +712,6 @@ export function RoleList({
         canUpdate={canUpdate}
         onClose={() => setDetailRole(null)}
       />
-    </>
+    </div>
   );
 }
