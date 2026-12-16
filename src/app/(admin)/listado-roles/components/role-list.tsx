@@ -9,6 +9,7 @@ import {
   Edit2,
   Eye,
   Palette,
+  Pin,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -38,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/ui/stat-card";
 import { DeactivateRoleModal } from "./deactivate-role-modal";
 import { RolePermissionsModal } from "./role-permissions-modal";
+import { isPinnedMasterRole, pinMasterRoleFirst } from "./role-list-ordering";
 import { cn } from "@/shared/utils/cn";
 
 interface Props {
@@ -112,7 +114,7 @@ export function RoleList({
 
   const filtered = useMemo(() => {
     const term = search.toLowerCase().trim();
-    return roles.filter((r) => {
+    const matching = roles.filter((r) => {
       const cat = getRoleVisualCategory(r);
       if (categoryFilter !== "all" && cat !== categoryFilter) return false;
       if (statusFilter === "active" && !r.isActive) return false;
@@ -127,6 +129,7 @@ export function RoleList({
         ].some((f) => f.toLowerCase().includes(term))
       );
     });
+    return pinMasterRoleFirst(matching);
   }, [roles, search, statusFilter, categoryFilter]);
 
   const handleOpenDeactivateModal = (role: Role) => {
@@ -279,6 +282,15 @@ export function RoleList({
               {categoryLabel}
             </span>
             <span className="font-bold text-sm" style={{ color: styles.color }}>{row.name}</span>
+            {isPinnedMasterRole(row) && (
+              <span
+                title="Rol fijado al inicio del listado"
+                className="inline-flex items-center gap-1 rounded-full border border-brand/25 bg-brand/5 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand"
+              >
+                <Pin className="h-2.5 w-2.5" aria-hidden="true" />
+                Fijado
+              </span>
+            )}
             {isProtected && category === "ADMINISTRATIVO" && (
               <span className="text-[9px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
                 Protegido

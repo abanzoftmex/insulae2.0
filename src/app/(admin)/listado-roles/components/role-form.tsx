@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Palette, Save } from "lucide-react";
+import { Check, ChevronDown, Palette, Save } from "lucide-react";
 import { Role, ModuleCatalog } from "@/modules/role/domain/role.types";
 import { summarizeRolePermissions } from "@/modules/role/domain/role-permissions-summary";
 import {
@@ -67,6 +67,7 @@ export function RoleForm({
 
   const [color, setColor] = useState<string>(initialResolvedColor);
   const [hexInput, setHexInput] = useState<string>(initialResolvedColor);
+  const [isGeneralInfoExpanded, setIsGeneralInfoExpanded] = useState(true);
 
   // Track only explicitly edited modules so updates never overwrite untouched rows
   const [editedModuleIds, setEditedModuleIds] = useState<string[]>([]);
@@ -304,12 +305,49 @@ export function RoleForm({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Datos básicos */}
         <div className="overflow-hidden rounded-card border border-line/40 bg-white shadow-sm">
-          <div className="px-4 py-3 border-b border-brand/40 bg-brand rounded-t-card">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-white">
-              Información General
-            </p>
-          </div>
-          <div className="p-6 space-y-6">
+          <button
+            type="button"
+            onClick={() => setIsGeneralInfoExpanded((prev) => !prev)}
+            aria-expanded={isGeneralInfoExpanded}
+            aria-controls="role-general-info-panel"
+            className={cn(
+              "w-full px-4 py-3 bg-brand flex items-center justify-between gap-3 text-left transition-colors hover:bg-brand-uplift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60 cursor-pointer",
+              isGeneralInfoExpanded ? "border-b border-brand/40 rounded-t-card" : "rounded-card"
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-white shrink-0">
+                Información General
+              </span>
+              {!isGeneralInfoExpanded && (
+                <span className="truncate text-[11px] font-semibold text-white/75">
+                  · {previewRoleName}
+                </span>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/85 shrink-0">
+              <span className="hidden sm:inline">
+                {isGeneralInfoExpanded ? "Contraer" : "Expandir"}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 text-white transition-transform duration-200",
+                  isGeneralInfoExpanded && "rotate-180"
+                )}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+          <div
+            id="role-general-info-panel"
+            aria-hidden={!isGeneralInfoExpanded}
+            className={cn(
+              "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+              isGeneralInfoExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+            )}
+          >
+            <div className="overflow-hidden">
+              <div className="p-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <Input
                 label="Nombre del Rol *"
@@ -485,6 +523,8 @@ export function RoleForm({
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
               </div>
             </div>
           </div>

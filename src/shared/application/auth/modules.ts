@@ -51,6 +51,7 @@ export const MODULES = {
   CUOTAS_EXTRAORDINARIAS: "Cuotas Extraordinarias",
   ASAMBLEAS: "Asambleas",
   REUNIONES_TRABAJO: "Reuniones de trabajo",
+  ADMINISTRACION_PAGOS: "Administración de pagos (facturación)",
 } as const;
 
 export const GRANULAR_MODULE_CODES = {
@@ -62,6 +63,7 @@ export const GRANULAR_MODULE_CODES = {
   CONVOCATORIAS: "gobernanza.convocatorias",
   ASAMBLEAS: "gobernanza.asambleas",
   REUNIONES_TRABAJO: "gobernanza.reuniones_trabajo",
+  FACTURACION: "usuario.facturacion",
 } as const;
 
 export type ModuleName = (typeof MODULES)[keyof typeof MODULES];

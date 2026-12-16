@@ -71,7 +71,7 @@ type NavItem = {
   label: string;
   href?: string;
   icon: LucideIcon | ElementType;
-  requiredModule?: string;
+  requiredModule?: string | readonly string[];
   pending?: boolean;
   items?: NavSubItem[];
 };
@@ -375,16 +375,16 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: KeyRound,
       },
       {
-        label: "Configuración de roles (usuarios)",
+        label: "Configuración de usuarios",
         href: "/listado-roles",
         icon: UsersRound,
         requiredModule: "Roles",
       },
       {
         label: "Administración de pagos (facturación)",
+        href: "/administracion-pagos",
         icon: CreditCard,
-        pending: true,
-        requiredModule: "Condominio",
+        requiredModule: ["Administración de pagos (facturación)", "Condominio"],
       },
       {
         label: "Cerrar sesión",
@@ -694,6 +694,17 @@ function LeafRow({ item }: { item: NavItem }) {
 // Cuerpo del sidebar
 // ─────────────────────────────────────────────────────────────────────────────
 
+function hasSidebarModuleReadAccess(
+  permissions: ReturnType<typeof usePermissions>,
+  requiredModule?: string | readonly string[],
+): boolean {
+  if (!requiredModule) return true;
+  if (typeof requiredModule === "string") {
+    return Boolean(permissions[requiredModule]?.canRead);
+  }
+  return requiredModule.some((modName) => Boolean(permissions[modName]?.canRead));
+}
+
 function SidebarSections() {
   const { collapsed } = useSidebarCtx();
   const permissions = usePermissions();
@@ -706,7 +717,7 @@ function SidebarSections() {
           Boolean(permissions["ENTRADA QR"]?.canRead || permissions["ENTRADA QR"]?.canCreate);
         if (
           item.requiredModule &&
-          !permissions[item.requiredModule]?.canRead &&
+          !hasSidebarModuleReadAccess(permissions, item.requiredModule) &&
           !canSeeDirectoryViaEntradaQr
         ) {
           return [];
