@@ -8,7 +8,7 @@ import {
 export { OFFICIAL_PACKAGE_SECTIONS };
 
 export type CommercialPackageCode = "BASIC" | "PRO" | "PREMIUM";
-export type CommercialCatalogTab = CommercialPackageCode | "GLOBAL" | "COMPARE";
+export type CommercialCatalogTab = CommercialPackageCode | "COMPARE";
 
 export interface CommercialPackageDefinition {
   code: CommercialPackageCode;
@@ -51,15 +51,15 @@ export interface CommercialModuleItem {
   groupName: string | null;
   sortOrder: number;
   minPackageRank: number | null;
-  tierCode: CommercialPackageCode | "GLOBAL";
-  tierLabel: "Básico" | "Pro" | "Premium" | "Global";
+  tierCode: CommercialPackageCode;
+  tierLabel: "Básico" | "Pro" | "Premium";
   isGlobal: boolean;
   isImplemented: boolean;
 }
 
 export interface PackageModuleEntry {
   module: CommercialModuleItem;
-  origin: "exclusive" | "inherited" | "global";
+  origin: "exclusive" | "inherited";
   originLabel: string;
 }
 
@@ -93,12 +93,6 @@ export interface CommercialPackagesCatalogView {
   operationalCatalogModules: number;
   futureCatalogModules: number;
   packages: Record<CommercialPackageCode, PackageTierSummary>;
-  globalModules: {
-    total: number;
-    operational: number;
-    future: number;
-    sections: PackageSectionBlock[];
-  };
   allCommercialSections: PackageSectionBlock[];
 }
 
@@ -170,8 +164,9 @@ function groupEntriesBySection(entries: PackageModuleEntry[]): PackageSectionBlo
 }
 
 /**
- * Construye la vista estructurada de Paquetes Comerciales (acumulativos) + Globales
+ * Construye la vista estructurada de Paquetes Comerciales acumulativos (Básico, Pro, Premium)
  * directamente a partir del catálogo técnico centralizado `ModuleCatalog`.
+ * Los módulos con `isGlobal = true` se presentan bajo `Básico` sin modificar su estado real.
  */
 export function buildCommercialPackagesCatalogView(
   modules: ModuleCatalog[],
@@ -180,13 +175,13 @@ export function buildCommercialPackagesCatalogView(
     .filter((m) => m.isActive !== false && !m.isDeprecated)
     .map(toCommercialModuleItem);
 
-  const tieredModules = activeModules.filter((m) => !m.isGlobal);
-  const globalItems = activeModules.filter((m) => m.isGlobal);
+  const getDisplayRank = (m: CommercialModuleItem): number =>
+    m.isGlobal ? 1 : (m.minPackageRank ?? 1);
 
   const buildForPackage = (def: CommercialPackageDefinition): PackageTierSummary => {
-    const included = tieredModules.filter((m) => (m.minPackageRank ?? 1) <= def.rank);
+    const included = activeModules.filter((m) => getDisplayRank(m) <= def.rank);
     const entries: PackageModuleEntry[] = included.map((m) => {
-      const itemRank = m.minPackageRank ?? 1;
+      const itemRank = getDisplayRank(m);
       if (def.rank === 1) {
         return { module: m, origin: "exclusive", originLabel: "Incluido en Básico" };
       }
@@ -221,20 +216,13 @@ export function buildCommercialPackagesCatalogView(
   const proSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[1]);
   const premiumSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[2]);
 
-  const globalEntries: PackageModuleEntry[] = globalItems.map((m) => ({
-    module: m,
-    origin: "global",
-    originLabel: "Disponible globalmente",
-  }));
-
   const compareEntries: PackageModuleEntry[] = activeModules.map((m) => ({
     module: m,
-    origin: m.isGlobal ? "global" : "exclusive",
-    originLabel: m.isGlobal ? "Global" : m.tierLabel,
+    origin: "exclusive",
+    originLabel: m.tierLabel,
   }));
 
   const operationalCatalogModules = activeModules.filter((m) => m.isImplemented).length;
-  const globalOperational = globalItems.filter((m) => m.isImplemented).length;
 
   return {
     totalCatalogModules: activeModules.length,
@@ -244,12 +232,6 @@ export function buildCommercialPackagesCatalogView(
       BASIC: basicSummary,
       PRO: proSummary,
       PREMIUM: premiumSummary,
-    },
-    globalModules: {
-      total: globalItems.length,
-      operational: globalOperational,
-      future: globalItems.length - globalOperational,
-      sections: groupEntriesBySection(globalEntries),
     },
     allCommercialSections: groupEntriesBySection(compareEntries),
   };

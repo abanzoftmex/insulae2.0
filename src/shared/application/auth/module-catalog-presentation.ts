@@ -50,8 +50,8 @@ export const NO_PERMISSION_ROWS: Record<string, readonly NoPermissionRow[]> = {
   ],
 };
 
-export type PackageTierCode = "BASIC" | "PRO" | "PREMIUM" | "GLOBAL";
-export type PackageTierLabel = "Básico" | "Pro" | "Premium" | "Global";
+export type PackageTierCode = "BASIC" | "PRO" | "PREMIUM";
+export type PackageTierLabel = "Básico" | "Pro" | "Premium";
 
 export function getPackageTierBadgeClass(tierCode: PackageTierCode): string {
   switch (tierCode) {
@@ -61,11 +61,14 @@ export function getPackageTierBadgeClass(tierCode: PackageTierCode): string {
       return "bg-sky-50 text-sky-700 border-sky-200";
     case "PREMIUM":
       return "bg-violet-50 text-violet-700 border-violet-200";
-    case "GLOBAL":
-      return "bg-amber-50 text-amber-800 border-amber-200";
   }
 }
 
+/**
+ * Clasificación visual de paquete comercial (solo presentación: Básico, Pro, Premium).
+ * Los módulos marcados técnicamente como `isGlobal` se muestran dentro de `Básico`
+ * sin alterar su bandera `isGlobal` en `ModuleCatalog` ni en el motor de autorización.
+ */
 export function resolveModulePackageTier(
   mod: Pick<ModuleCatalog, "isGlobal" | "minPackageRank">,
 ): {
@@ -75,9 +78,9 @@ export function resolveModulePackageTier(
 } {
   if (mod.isGlobal) {
     return {
-      tierCode: "GLOBAL",
-      tierLabel: "Global",
-      badgeClassName: getPackageTierBadgeClass("GLOBAL"),
+      tierCode: "BASIC",
+      tierLabel: "Básico",
+      badgeClassName: getPackageTierBadgeClass("BASIC"),
     };
   }
   const rank = mod.minPackageRank ?? 1;

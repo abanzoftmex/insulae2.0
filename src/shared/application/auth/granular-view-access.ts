@@ -441,7 +441,7 @@ export type AnnouncementRecordAccessResult = {
  * Reglas:
  * - Fail-closed ante tipos desconocidos, ambiguos o inconsistentes (`kind === "unknown"`).
  * - Nunca concede acceso cruzado entre `gobernanza.asambleas` y `gobernanza.reuniones_trabajo`.
- * - Respeta la excepción de Master (`canUpdate=false` en los 3 códigos).
+ * - Respeta los permisos CRUD efectivos del rol (incluyendo Master sin excepciones negativas).
  * - Si `options.allowCondominoRead` está activo y `action === "canRead"`, permite lectura/participación
  *   al flujo `CONVOCATORIAS_CONDOMINO` sin otorgarle facultades de creación ni edición.
  */
@@ -466,14 +466,6 @@ export function canAccessAnnouncementRecord(
       allowed: false,
       target,
       deniedReason: "Sesión no válida o usuario inactivo.",
-    };
-  }
-
-  if (action === "canUpdate" && resolution.capabilities.isMasterUser && !resolution.capabilities.isAdminUser) {
-    return {
-      allowed: false,
-      target,
-      deniedReason: "El usuario con rol Master no tiene autorización para modificar convocatorias.",
     };
   }
 

@@ -30,7 +30,6 @@ export default async function AnnouncementsPage({
   const initialTypeTab = access.initialTypeTab;
   // Quien puede crear convocatorias administra el listado completo; el resto ve solo las suyas.
   const canManage = access.canCreateAny;
-  // El rol Master no puede editar convocatorias, asambleas ni reuniones: canUpdate es false
   const canEdit = access.canUpdateAny;
   const isResidentView = !canManage;
 

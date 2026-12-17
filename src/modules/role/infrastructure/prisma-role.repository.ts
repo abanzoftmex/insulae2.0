@@ -25,9 +25,6 @@ import {
 } from "../domain/role-protection";
 import {
   isMissingPhase1ACommercialSchemaError,
-  MASTER_RESTRICTED_CONVOCATORIA_CODES,
-  MASTER_RESTRICTED_CONVOCATORIA_NAMES,
-  normalizeAuthRoleName,
 } from "@/shared/application/auth/authorization-engine";
 
 type ModuleValidationRecord = {
@@ -73,11 +70,9 @@ async function loadModulesForValidation(
 }
 
 function sanitizeSubmittedPermissions(
-  roleName: string,
   submitted: CreateRoleRequest["permissions"],
   catalogById: Map<string, ModuleValidationRecord>,
 ): CreateRoleRequest["permissions"] {
-  const isMaster = normalizeAuthRoleName(roleName) === "master";
   const deduped = new Map<string, CreateRoleRequest["permissions"][number]>();
 
   for (const perm of submitted) {
@@ -85,15 +80,10 @@ function sanitizeSubmittedPermissions(
     // Nunca persistir permisos operativos sobre módulos inexistentes, inactivos, futuros o deprecados.
     if (!mod || !mod.isActive || !mod.isImplemented || mod.isDeprecated) continue;
 
-    const isMasterRestricted =
-      isMaster &&
-      (MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(mod.name) ||
-        (mod.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false));
-
     deduped.set(perm.moduleId, {
       moduleId: perm.moduleId,
       canCreate: Boolean(perm.canCreate),
-      canUpdate: isMasterRestricted ? false : Boolean(perm.canUpdate),
+      canUpdate: Boolean(perm.canUpdate),
       canRead: Boolean(perm.canRead),
       canDelete: Boolean(perm.canDelete),
     });
@@ -167,7 +157,6 @@ export class PrismaRoleRepository implements IRoleRepository {
         Array.from(new Set(req.permissions.map((p) => p.moduleId))),
       );
       const sanitizedPermissions = sanitizeSubmittedPermissions(
-        validName,
         req.permissions,
         catalogById,
       );
@@ -237,10 +226,7 @@ export class PrismaRoleRepository implements IRoleRepository {
         tx,
         Array.from(new Set(req.permissions.map((p) => p.moduleId))),
       );
-      const effectiveRoleName =
-        normalizeAuthRoleName(existing.name) === "master" ? existing.name : validName;
       const sanitizedPermissions = sanitizeSubmittedPermissions(
-        effectiveRoleName,
         req.permissions,
         catalogById,
       );

@@ -303,9 +303,10 @@ export function CommercialPackagesWorkbench({
                           {grp.items.map((entry) => {
                             const mod = entry.module;
                             const isFuture = !mod.isImplemented;
-                            const inBasic = !mod.isGlobal && (mod.minPackageRank ?? 1) <= 1;
-                            const inPro = !mod.isGlobal && (mod.minPackageRank ?? 1) <= 2;
-                            const inPremium = !mod.isGlobal && (mod.minPackageRank ?? 1) <= 3;
+                            const displayRank = mod.isGlobal ? 1 : (mod.minPackageRank ?? 1);
+                            const inBasic = displayRank <= 1;
+                            const inPro = displayRank <= 2;
+                            const inPremium = displayRank <= 3;
 
                             return (
                               <tr
@@ -331,27 +332,21 @@ export function CommercialPackagesWorkbench({
                                 {viewMode === "COMPARE" ? (
                                   <>
                                     <td className="px-3 py-2.5 text-center">
-                                      {mod.isGlobal ? (
-                                        <span className="text-[10px] font-bold text-amber-700">Global</span>
-                                      ) : inBasic ? (
+                                      {inBasic ? (
                                         <CheckCircle2 className={`w-4 h-4 mx-auto ${isFuture ? "text-slate-400" : "text-emerald-600"}`} />
                                       ) : (
                                         <span className="text-slate-300">—</span>
                                       )}
                                     </td>
                                     <td className="px-3 py-2.5 text-center">
-                                      {mod.isGlobal ? (
-                                        <span className="text-[10px] font-bold text-amber-700">Global</span>
-                                      ) : inPro ? (
+                                      {inPro ? (
                                         <CheckCircle2 className={`w-4 h-4 mx-auto ${isFuture ? "text-slate-400" : "text-sky-600"}`} />
                                       ) : (
                                         <span className="text-slate-300">—</span>
                                       )}
                                     </td>
                                     <td className="px-3 py-2.5 text-center">
-                                      {mod.isGlobal ? (
-                                        <span className="text-[10px] font-bold text-amber-700">Global</span>
-                                      ) : inPremium ? (
+                                      {inPremium ? (
                                         <CheckCircle2 className={`w-4 h-4 mx-auto ${isFuture ? "text-slate-400" : "text-violet-600"}`} />
                                       ) : (
                                         <span className="text-slate-300">—</span>

@@ -4,11 +4,6 @@ import { Fragment, useMemo } from "react";
 import type { ModuleCatalog } from "@/modules/role/domain/role.types";
 import { useAuthorizationContext } from "@/components/providers/permissions-provider";
 import {
-  MASTER_RESTRICTED_CONVOCATORIA_CODES,
-  MASTER_RESTRICTED_CONVOCATORIA_NAMES,
-  normalizeAuthRoleName,
-} from "@/shared/application/auth/authorization-engine";
-import {
   NO_PERMISSION_ROWS,
   OFFICIAL_PACKAGE_SECTIONS,
   getModuleDisplayName,
@@ -47,7 +42,6 @@ interface RolePermissionsMatrixProps {
 }
 
 export function RolePermissionsMatrix({
-  roleName,
   modules,
   permissions,
   canUpdate,
@@ -55,7 +49,6 @@ export function RolePermissionsMatrix({
   onPermissionChange,
 }: RolePermissionsMatrixProps) {
   const authorization = useAuthorizationContext();
-  const isMasterRole = normalizeAuthRoleName(roleName) === "master";
 
   const catalogPartition = useMemo(() => partitionCatalogModules(modules), [modules]);
 
@@ -128,9 +121,6 @@ export function RolePermissionsMatrix({
           </span>
           <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-bold ${getPackageTierBadgeClass("PREMIUM")}`}>
             Premium
-          </span>
-          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-bold ${getPackageTierBadgeClass("GLOBAL")}`}>
-            Global
           </span>
         </div>
         <div className="flex items-center gap-2 text-ink-soft font-semibold">
@@ -224,11 +214,6 @@ export function RolePermissionsMatrix({
                         comm.reason === "OUT_OF_PACKAGE",
                     );
 
-                    const isMasterRestrictedUpdate =
-                      isMasterRole &&
-                      (MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(mod.name) ||
-                        (mod.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false));
-
                     const baseDisabled = !canUpdate || isFuture || isOutOfPackage;
                     const label = getModuleDisplayName(mod);
                     const legacyLabel = getModuleLegacyLabel(mod);
@@ -301,15 +286,8 @@ export function RolePermissionsMatrix({
                           <td className="px-3 py-2.5 text-center">
                             <input
                               type="checkbox"
-                              disabled={baseDisabled || isMasterRestrictedUpdate}
-                              title={
-                                isMasterRestrictedUpdate
-                                  ? "El rol Master no puede editar Convocatorias, Asambleas ni Reuniones de trabajo."
-                                  : undefined
-                              }
-                              checked={
-                                isFuture || isMasterRestrictedUpdate ? false : Boolean(perm?.canUpdate)
-                              }
+                              disabled={baseDisabled}
+                              checked={isFuture ? false : Boolean(perm?.canUpdate)}
                               onChange={(e) => onPermissionChange(mod.id, "canUpdate", e.target.checked)}
                               className="w-4 h-4 rounded border-line text-brand focus:ring-brand disabled:opacity-40 disabled:cursor-not-allowed"
                             />

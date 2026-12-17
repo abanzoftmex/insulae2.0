@@ -6,8 +6,9 @@
  *    módulos globales (`isGlobal=true`) e implementación (`isImplemented=true`).
  * 2. Capa operativa: permisos CRUD de `RolePermission` (`isActive=true`) sobre roles
  *    administrativos activos del MISMO condominio (`legacyIdGral === 0`).
- * 3. Excepciones autorizadas: ADMIN, Master (Convocatorias/Asambleas/Reuniones sin `canUpdate`),
- *    Guardias (acceso administrativo al QR general) y ENTRADA QR (independiente de Guardias).
+ * 3. Excepciones autorizadas: ADMIN, Guardias (acceso administrativo al QR general)
+ *    y ENTRADA QR (independiente de Guardias). Master conserva permisos CRUD completos
+ *    según su configuración en `RolePermission`, sin excepciones negativas especiales.
  *
  * Mientras `packageEnforcementEnabled === false`, la capa comercial se calcula y expone
  * para diagnóstico sin bloquear el comportamiento operativo actual.
@@ -19,18 +20,6 @@ import {
   type ModulePermissions,
   type UserPermissions,
 } from "./permission-utils";
-
-export const MASTER_RESTRICTED_CONVOCATORIA_CODES = new Set([
-  "gobernanza.convocatorias",
-  "gobernanza.asambleas",
-  "gobernanza.reuniones_trabajo",
-]);
-
-export const MASTER_RESTRICTED_CONVOCATORIA_NAMES = new Set([
-  MODULES.CONVOCATORIAS,
-  "Asambleas",
-  "Reuniones de trabajo",
-]);
 
 const RESERVED_NON_ADMIN_ROLE_NAMES = new Set([
   "solo minisitio",
@@ -106,7 +95,6 @@ export type CommercialModuleAvailability = {
 export type AppliedAuthorizationException = {
   code:
     | "ADMIN_FULL_ACCESS"
-    | "MASTER_CONVOCATORIAS_NO_UPDATE"
     | "GUARDIAS_GENERAL_QR_ADMIN"
     | "ENTRADA_QR_ACCESS";
   description: string;
@@ -398,28 +386,6 @@ export function evaluateUserAuthorization(
       continue;
     }
     effectivePermissions[modName] = cloneModulePermissions(opPerms);
-  }
-
-  // Capa 3: Excepciones denegatorias / especiales aplicadas AL FINAL
-  // Ninguna otra capa puede reactivar una acción denegada aquí.
-  if (isMasterUser) {
-    const affected: string[] = [];
-    for (const [modName, perms] of Object.entries(effectivePermissions)) {
-      const mod = moduleByName.get(modName);
-      const isRestricted =
-        MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(modName) ||
-        (mod?.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false);
-      if (isRestricted) {
-        perms.canUpdate = false;
-        affected.push(mod?.code ?? modName);
-      }
-    }
-    exceptionsApplied.push({
-      code: "MASTER_CONVOCATORIAS_NO_UPDATE",
-      description:
-        "El rol Master conserva canUpdate=false en Convocatorias, Asambleas y Reuniones de trabajo.",
-      affectedModules: affected,
-    });
   }
 
   const effectivePermissionsByCode: Record<string, ModulePermissions> = {};

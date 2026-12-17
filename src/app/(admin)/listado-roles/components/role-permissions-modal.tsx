@@ -10,11 +10,6 @@ import {
 } from "@/modules/role/domain/role-permissions-summary";
 import { isReservedSystemRole } from "@/modules/role/domain/role-protection";
 import {
-  MASTER_RESTRICTED_CONVOCATORIA_CODES,
-  MASTER_RESTRICTED_CONVOCATORIA_NAMES,
-  normalizeAuthRoleName,
-} from "@/shared/application/auth/authorization-engine";
-import {
   OFFICIAL_PACKAGE_SECTIONS,
   getModuleDisplayName,
   getModuleLegacyLabel,
@@ -86,8 +81,6 @@ export function RolePermissionsModal({
     [modules],
   );
 
-  const isMasterRole = normalizeAuthRoleName(role?.name ?? "") === "master";
-
   const summary = useMemo(
     () => summarizeRolePermissions(role?.permissions, operationalModules, role?.isActive ?? false),
     [role, operationalModules]
@@ -104,13 +97,9 @@ export function RolePermissionsModal({
       .map((mod) => {
         const isFuture = mod.isImplemented === false;
         const perm = !isFuture && role?.isActive ? permByModuleId.get(mod.id) : undefined;
-        const isMasterRestrictedUpdate =
-          isMasterRole &&
-          (MASTER_RESTRICTED_CONVOCATORIA_NAMES.has(mod.name) ||
-            (mod.code ? MASTER_RESTRICTED_CONVOCATORIA_CODES.has(mod.code) : false));
         const canRead = Boolean(perm?.canRead);
         const canCreate = Boolean(perm?.canCreate);
-        const canUpdatePerm = isMasterRestrictedUpdate ? false : Boolean(perm?.canUpdate);
+        const canUpdatePerm = Boolean(perm?.canUpdate);
         const canDelete = Boolean(perm?.canDelete);
         const hasAny = canRead || canCreate || canUpdatePerm || canDelete;
         return {
@@ -164,7 +153,7 @@ export function RolePermissionsModal({
       });
     }
     return ordered;
-  }, [activeCatalog, isMasterRole, permByModuleId, role?.isActive, showAllModules, search]);
+  }, [activeCatalog, permByModuleId, role?.isActive, showAllModules, search]);
 
   return (
     <dialog

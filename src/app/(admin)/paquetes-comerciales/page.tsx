@@ -12,7 +12,7 @@ import { CommercialPackagesWorkbench } from "./components/commercial-packages-wo
 
 export const metadata: Metadata = {
   title: "Paquetes Comerciales | Insulae 2.0",
-  description: "Consulta de módulos incluidos por paquete comercial (Básico, Pro, Premium y Globales).",
+  description: "Consulta de módulos incluidos por paquete comercial (Básico, Pro y Premium).",
 };
 
 export const dynamic = "force-dynamic";

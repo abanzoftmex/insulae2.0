@@ -153,14 +153,6 @@ export async function updateAnnouncementAction(id: string, formData: any) {
       return { success: false, error: "Sesión no válida o usuario inactivo." };
     }
 
-    // Restricción: El rol Master (no ADMIN) no tiene autorización para editar convocatorias
-    if (authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
-      return {
-        success: false,
-        error: "El usuario con rol Master no tiene autorización para editar convocatorias."
-      };
-    }
-
     // 1. Obtener el registro real persistido desde base de datos antes de autorizar
     const existing = await prisma.announcement.findUnique({
       where: { id },

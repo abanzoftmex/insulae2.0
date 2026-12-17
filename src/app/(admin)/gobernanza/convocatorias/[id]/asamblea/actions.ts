@@ -50,7 +50,6 @@ async function assertAnnouncementRecordAccess(
   action: PermissionAction,
   options?: {
     allowCondominoRead?: boolean;
-    masterErrorMessage?: string;
     condominiumId?: string | null;
   },
 ) {
@@ -64,12 +63,6 @@ async function assertAnnouncementRecordAccess(
     options.condominiumId !== authorization.condominiumId
   ) {
     throw new Error("La convocatoria no pertenece al condominio autorizado.");
-  }
-  if (action === "canUpdate" && authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
-    throw new Error(
-      options?.masterErrorMessage ??
-        "El usuario con rol Master no tiene autorización para modificar convocatorias.",
-    );
   }
   const access = canAccessAnnouncementRecord(authorization, descriptor, action, {
     allowCondominoRead: options?.allowCondominoRead,
@@ -92,9 +85,8 @@ async function assertParticipantMutationAccess(params: {
   };
   targetId: string;
   session: { userId: string; email?: string | null };
-  masterErrorMessage: string;
 }): Promise<void> {
-  const { announcement, targetId, session, masterErrorMessage } = params;
+  const { announcement, targetId, session } = params;
   const cleanTargetId = typeof targetId === "string" ? targetId.trim() : "";
   if (!cleanTargetId) {
     throw new Error("Identificador de participante inválido.");
@@ -197,11 +189,7 @@ async function assertParticipantMutationAccess(params: {
     return;
   }
 
-  // Operación administrativa sobre terceros (o asignación ambigua): exige canUpdate real (sin CONVOCATORIAS_CONDOMINO ni Master)
-  if (authorization.capabilities.isMasterUser && !authorization.capabilities.isAdminUser) {
-    throw new Error(masterErrorMessage);
-  }
-
+  // Operación administrativa sobre terceros (o asignación ambigua): exige canUpdate real (sin CONVOCATORIAS_CONDOMINO)
   const adminAccess = canAccessAnnouncementRecord(authorization, descriptor, "canUpdate", {
     allowCondominoRead: false,
   });
@@ -239,8 +227,6 @@ export async function toggleAttendanceAction(dateId: string, positionId: string,
       announcement: callDate.announcement,
       targetId: positionId,
       session,
-      masterErrorMessage:
-        "El usuario con rol Master no tiene autorización para modificar la asistencia de terceros.",
     });
 
     // Validar que la convocatoria se encuentre en proceso
@@ -314,8 +300,6 @@ export async function registerVoteAction(topicId: string, positionId: string, vo
       announcement: topic.announcement,
       targetId: positionId,
       session,
-      masterErrorMessage:
-        "El usuario con rol Master no tiene autorización para modificar votos de terceros.",
     });
 
     // Validar que la sesión esté en curso
@@ -386,10 +370,6 @@ export async function saveTopicConclusionsAction(
         subtypeName: topic.announcement?.subtype?.name,
       },
       "canUpdate",
-      {
-        masterErrorMessage:
-          "El usuario con rol Master no puede modificar temas de convocatoria.",
-      },
     );
 
     const rawConclusions =
@@ -432,10 +412,6 @@ export async function closeAsambleaAction(dateId: string, isCompleted: boolean) 
         subtypeName: callDate.announcement?.subtype?.name,
       },
       "canUpdate",
-      {
-        masterErrorMessage:
-          "El usuario con rol Master no tiene autorización para cerrar convocatorias.",
-      },
     );
 
     const status = isCompleted ? "Realizada" : "No Realizada";
@@ -468,7 +444,7 @@ export async function closeAsambleaAction(dateId: string, isCompleted: boolean) 
 
 /**
  * Inicia formalmente una convocatoria / asamblea:
- * 1. Verifica permisos (excluyendo rol Master).
+ * 1. Verifica permisos efectivos del usuario.
  * 2. Transiciona el estatus de la convocatoria a "En Proceso" en la base de datos.
  * 3. Transiciona la fecha de la sesión indicada a "En Proceso".
  * 4. Opcionalmente (o por defecto si sendEmails: true) envía los correos institucionales a convocados y especiales.
@@ -499,10 +475,6 @@ export async function startAnnouncementAction(
         subtypeName: announcement.subtype?.name,
       },
       "canUpdate",
-      {
-        masterErrorMessage:
-          "El usuario con rol Master no tiene autorización para iniciar o modificar convocatorias.",
-      },
     );
 
     // Resolver estatus "En Proceso"
@@ -617,10 +589,6 @@ export async function sendAnnouncementInvitationAction(announcementId: string) {
         subtypeName: announcement.subtype?.name,
       },
       "canUpdate",
-      {
-        masterErrorMessage:
-          "El usuario con rol Master no tiene autorización para enviar invitaciones de convocatorias.",
-      },
     );
 
     const resendApiKey = process.env.RESEND_API_KEY;
