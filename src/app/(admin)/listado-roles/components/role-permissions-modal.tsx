@@ -12,7 +12,6 @@ import { isReservedSystemRole } from "@/modules/role/domain/role-protection";
 import {
   OFFICIAL_PACKAGE_SECTIONS,
   getModuleDisplayName,
-  getModuleLegacyLabel,
   partitionCatalogModules,
   resolveModulePackageTier,
 } from "@/shared/application/auth/module-catalog-presentation";
@@ -105,7 +104,6 @@ export function RolePermissionsModal({
         return {
           module: mod,
           displayName: getModuleDisplayName(mod),
-          legacyLabel: getModuleLegacyLabel(mod),
           pkgBadge: resolveModulePackageTier(mod),
           isFuture,
           canRead,
@@ -346,9 +344,6 @@ export function RolePermissionsModal({
                                     </span>
                                   )}
                                 </div>
-                                {row.legacyLabel && (
-                                  <div className="text-[10px] text-ink-soft/70">{row.legacyLabel}</div>
-                                )}
                               </td>
                               <td className="px-3 py-2.5 text-center">
                                 <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${row.pkgBadge.badgeClassName}`}>

@@ -15,6 +15,10 @@
  */
 import { MODULES } from "./modules";
 import {
+  resolveModulePackageTier,
+  type IndependentPackageCode,
+} from "./module-catalog-presentation";
+import {
   hasEntradaQrPermission,
   hasPermission,
   type ModulePermissions,
@@ -31,6 +35,8 @@ export type PackageContext = {
   packageName: string | null;
   packageRank: number | null;
   packageEnforcementEnabled: boolean;
+  /** Paquetes independientes contratados (p. ej. CONTROL_ACCESOS, FORUM). No se heredan desde BASIC/PRO/PREMIUM. */
+  independentPackageCodes?: readonly IndependentPackageCode[];
 };
 
 export type CatalogModuleInput = {
@@ -207,6 +213,7 @@ export function evaluateGeneralQrAdminAccess(params: {
 export function evaluateCommercialModule(
   mod: CatalogModuleInput,
   packageRank: number | null,
+  independentPackageCodes: readonly IndependentPackageCode[] = [],
 ): CommercialModuleAvailability {
   if (!mod.isActive) {
     return {
@@ -234,7 +241,35 @@ export function evaluateCommercialModule(
       reason: "NOT_IMPLEMENTED",
     };
   }
-  if (mod.isGlobal) {
+
+  const resolvedTier = resolveModulePackageTier(mod);
+
+  // Paquetes independientes (Control de accesos, Forum): nunca se heredan por Básico/Pro/Premium.
+  if (resolvedTier.kind === "INDEPENDENT") {
+    const hasIndependent = independentPackageCodes.includes(
+      resolvedTier.tierCode as IndependentPackageCode,
+    );
+    const hasAnyCommercialPlan =
+      packageRank !== null || independentPackageCodes.length > 0;
+    return {
+      moduleId: mod.id,
+      code: mod.code,
+      name: mod.name,
+      isActive: mod.isActive,
+      isImplemented: mod.isImplemented,
+      isGlobal: mod.isGlobal,
+      minPackageRank: mod.minPackageRank,
+      isCommerciallyAvailable: hasIndependent,
+      reason: hasIndependent
+        ? "IN_PACKAGE"
+        : hasAnyCommercialPlan
+          ? "OUT_OF_PACKAGE"
+          : "NO_PACKAGE",
+    };
+  }
+
+  // Módulos legacy globales sin asignación a Pro/Premium/independientes siguen siendo globalmente disponibles.
+  if (mod.isGlobal && resolvedTier.tierCode === "BASIC") {
     return {
       moduleId: mod.id,
       code: mod.code,
@@ -247,6 +282,7 @@ export function evaluateCommercialModule(
       reason: "GLOBAL",
     };
   }
+
   if (packageRank === null) {
     return {
       moduleId: mod.id,
@@ -260,7 +296,8 @@ export function evaluateCommercialModule(
       reason: "NO_PACKAGE",
     };
   }
-  const requiredRank = mod.minPackageRank ?? 1;
+
+  const requiredRank = resolvedTier.cumulativeRank ?? mod.minPackageRank ?? 1;
   const inPackage = requiredRank <= packageRank;
   return {
     moduleId: mod.id,
@@ -301,6 +338,7 @@ export function evaluateUserAuthorization(
     commercialAvailability[mod.name] = evaluateCommercialModule(
       mod,
       input.packageContext.packageRank,
+      input.packageContext.independentPackageCodes ?? [],
     );
   }
 

@@ -3,17 +3,23 @@ import {
   OFFICIAL_PACKAGE_SECTIONS,
   getModuleDisplayName,
   resolveModulePackageTier,
+  type CumulativePackageCode,
+  type IndependentPackageCode,
+  type PackageTierCode,
+  type PackageTierLabel,
 } from "./module-catalog-presentation";
 
 export { OFFICIAL_PACKAGE_SECTIONS };
 
-export type CommercialPackageCode = "BASIC" | "PRO" | "PREMIUM";
-export type CommercialCatalogTab = CommercialPackageCode | "COMPARE";
+export type CommercialPackageCode = PackageTierCode;
+export type { CumulativePackageCode, IndependentPackageCode };
+export type CommercialCatalogTab = "ALL" | CommercialPackageCode | "COMPARE";
 
 export interface CommercialPackageDefinition {
   code: CommercialPackageCode;
-  name: string;
-  rank: 1 | 2 | 3;
+  name: PackageTierLabel;
+  kind: "CUMULATIVE" | "INDEPENDENT";
+  rank: 1 | 2 | 3 | null;
   tagline: string;
   cumulativeLabel: string;
 }
@@ -22,25 +28,52 @@ export const COMMERCIAL_PACKAGE_DEFINITIONS: readonly CommercialPackageDefinitio
   {
     code: "BASIC",
     name: "Básico",
+    kind: "CUMULATIVE",
     rank: 1,
-    tagline: "Operación condominal esencial, gestión diaria, finanzas base y gobernanza.",
+    tagline: "Operación condominal esencial, gestión diaria y administración financiera base.",
     cumulativeLabel: "Incluye módulos Básicos",
   },
   {
     code: "PRO",
     name: "Pro",
+    kind: "CUMULATIVE",
     rank: 2,
-    tagline: "Suma el control operativo de activos, compras, inventario y vales de almacén.",
+    tagline: "Suma Control de almacén (entradas, salidas y vales de almacén).",
     cumulativeLabel: "Incluye Básico + Pro",
   },
   {
     code: "PREMIUM",
     name: "Premium",
+    kind: "CUMULATIVE",
     rank: 3,
-    tagline: "Cobertura completa con control de accesos QR, guardias y módulos de asistencia.",
+    tagline: "Suma la integración de Sincronización LUCA sobre el paquete Pro.",
     cumulativeLabel: "Incluye Básico + Pro + Premium",
   },
+  {
+    code: "CONTROL_ACCESOS",
+    name: "Control de accesos",
+    kind: "INDEPENDENT",
+    rank: null,
+    tagline: "Paquete independiente con control de accesos QR, guardias y control de asistencia (LFT).",
+    cumulativeLabel: "Paquete independiente",
+  },
+  {
+    code: "FORUM",
+    name: "Forum",
+    kind: "INDEPENDENT",
+    rank: null,
+    tagline: "Paquete independiente de gobernanza con convocatorias, asambleas y reuniones de trabajo.",
+    cumulativeLabel: "Paquete independiente",
+  },
 ] as const;
+
+export const CUMULATIVE_PACKAGE_DEFINITIONS = COMMERCIAL_PACKAGE_DEFINITIONS.filter(
+  (def) => def.kind === "CUMULATIVE",
+);
+
+export const INDEPENDENT_PACKAGE_DEFINITIONS = COMMERCIAL_PACKAGE_DEFINITIONS.filter(
+  (def) => def.kind === "INDEPENDENT",
+);
 
 export interface CommercialModuleItem {
   id: string;
@@ -52,7 +85,9 @@ export interface CommercialModuleItem {
   sortOrder: number;
   minPackageRank: number | null;
   tierCode: CommercialPackageCode;
-  tierLabel: "Básico" | "Pro" | "Premium";
+  tierLabel: PackageTierLabel;
+  packageKind: "CUMULATIVE" | "INDEPENDENT";
+  cumulativeRank: 1 | 2 | 3 | null;
   isGlobal: boolean;
   isImplemented: boolean;
 }
@@ -97,7 +132,7 @@ export interface CommercialPackagesCatalogView {
 }
 
 function toCommercialModuleItem(mod: ModuleCatalog): CommercialModuleItem {
-  const { tierCode, tierLabel } = resolveModulePackageTier(mod);
+  const resolved = resolveModulePackageTier(mod);
   return {
     id: mod.id,
     code: mod.code ?? mod.name,
@@ -107,8 +142,10 @@ function toCommercialModuleItem(mod: ModuleCatalog): CommercialModuleItem {
     groupName: mod.groupName ?? null,
     sortOrder: mod.sortOrder ?? 0,
     minPackageRank: mod.minPackageRank ?? null,
-    tierCode,
-    tierLabel,
+    tierCode: resolved.tierCode,
+    tierLabel: resolved.tierLabel,
+    packageKind: resolved.kind,
+    cumulativeRank: resolved.cumulativeRank,
     isGlobal: Boolean(mod.isGlobal),
     isImplemented: mod.isImplemented !== false,
   };
@@ -164,9 +201,9 @@ function groupEntriesBySection(entries: PackageModuleEntry[]): PackageSectionBlo
 }
 
 /**
- * Construye la vista estructurada de Paquetes Comerciales acumulativos (Básico, Pro, Premium)
- * directamente a partir del catálogo técnico centralizado `ModuleCatalog`.
- * Los módulos con `isGlobal = true` se presentan bajo `Básico` sin modificar su estado real.
+ * Construye la vista estructurada de los 5 paquetes comerciales de INSULAE:
+ * - Acumulativos: Básico (1) -> Pro (2) -> Premium (3).
+ * - Independientes: Control de accesos y Forum (no heredados por Básico/Pro/Premium).
  */
 export function buildCommercialPackagesCatalogView(
   modules: ModuleCatalog[],
@@ -175,23 +212,36 @@ export function buildCommercialPackagesCatalogView(
     .filter((m) => m.isActive !== false && !m.isDeprecated)
     .map(toCommercialModuleItem);
 
-  const getDisplayRank = (m: CommercialModuleItem): number =>
-    m.isGlobal ? 1 : (m.minPackageRank ?? 1);
-
   const buildForPackage = (def: CommercialPackageDefinition): PackageTierSummary => {
-    const included = activeModules.filter((m) => getDisplayRank(m) <= def.rank);
+    const included =
+      def.kind === "INDEPENDENT"
+        ? activeModules.filter((m) => m.tierCode === def.code)
+        : activeModules.filter(
+            (m) =>
+              m.packageKind === "CUMULATIVE" &&
+              m.cumulativeRank !== null &&
+              def.rank !== null &&
+              m.cumulativeRank <= def.rank,
+          );
+
     const entries: PackageModuleEntry[] = included.map((m) => {
-      const itemRank = getDisplayRank(m);
+      if (def.kind === "INDEPENDENT") {
+        return {
+          module: m,
+          origin: "exclusive",
+          originLabel: `Paquete ${def.name}`,
+        };
+      }
       if (def.rank === 1) {
         return { module: m, origin: "exclusive", originLabel: "Incluido en Básico" };
       }
-      if (itemRank === def.rank) {
+      if (m.cumulativeRank === def.rank) {
         return { module: m, origin: "exclusive", originLabel: `Exclusivo ${def.name}` };
       }
       return {
         module: m,
         origin: "inherited",
-        originLabel: itemRank === 1 ? "Heredado de Básico" : "Heredado de Pro",
+        originLabel: m.cumulativeRank === 1 ? "Heredado de Básico" : "Heredado de Pro",
       };
     });
 
@@ -215,6 +265,8 @@ export function buildCommercialPackagesCatalogView(
   const basicSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[0]);
   const proSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[1]);
   const premiumSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[2]);
+  const controlAccesosSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[3]);
+  const forumSummary = buildForPackage(COMMERCIAL_PACKAGE_DEFINITIONS[4]);
 
   const compareEntries: PackageModuleEntry[] = activeModules.map((m) => ({
     module: m,
@@ -232,6 +284,8 @@ export function buildCommercialPackagesCatalogView(
       BASIC: basicSummary,
       PRO: proSummary,
       PREMIUM: premiumSummary,
+      CONTROL_ACCESOS: controlAccesosSummary,
+      FORUM: forumSummary,
     },
     allCommercialSections: groupEntriesBySection(compareEntries),
   };

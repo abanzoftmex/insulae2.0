@@ -12,7 +12,8 @@ import { CommercialPackagesWorkbench } from "./components/commercial-packages-wo
 
 export const metadata: Metadata = {
   title: "Paquetes Comerciales | Insulae 2.0",
-  description: "Consulta de módulos incluidos por paquete comercial (Básico, Pro y Premium).",
+  description:
+    "Consulta de módulos incluidos por paquete comercial (Básico, Pro, Premium, Control de accesos y Forum).",
 };
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export default async function PaquetesComercialesPage() {
               Paquetes Comerciales
             </h1>
             <Badge variant="brand" className="w-fit rounded-full px-4 py-2 text-[10px] tracking-widest">
-              Catálogo Comercial · Básico · Pro · Premium
+              Catálogo Comercial · Básico · Pro · Premium · Control de accesos · Forum
             </Badge>
             <p className="text-ink-soft/80 text-[11px] font-bold uppercase tracking-tight">
               {condominium.name} · Consulta de módulos incluidos por paquete y su correspondencia con el menú.

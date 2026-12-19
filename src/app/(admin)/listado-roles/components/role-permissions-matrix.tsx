@@ -7,7 +7,6 @@ import {
   NO_PERMISSION_ROWS,
   OFFICIAL_PACKAGE_SECTIONS,
   getModuleDisplayName,
-  getModuleLegacyLabel,
   getPackageTierBadgeClass,
   partitionCatalogModules,
   resolveModulePackageTier,
@@ -122,6 +121,12 @@ export function RolePermissionsMatrix({
           <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-bold ${getPackageTierBadgeClass("PREMIUM")}`}>
             Premium
           </span>
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-bold ${getPackageTierBadgeClass("CONTROL_ACCESOS")}`}>
+            Control de accesos
+          </span>
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 font-bold ${getPackageTierBadgeClass("FORUM")}`}>
+            Forum
+          </span>
         </div>
         <div className="flex items-center gap-2 text-ink-soft font-semibold">
           <span>{packageSummaryLabel}</span>
@@ -216,7 +221,6 @@ export function RolePermissionsMatrix({
 
                     const baseDisabled = !canUpdate || isFuture || isOutOfPackage;
                     const label = getModuleDisplayName(mod);
-                    const legacyLabel = getModuleLegacyLabel(mod);
                     const perm = permissions[mod.id];
 
                     return (
@@ -252,11 +256,6 @@ export function RolePermissionsMatrix({
                                 </span>
                               )}
                             </div>
-                            {legacyLabel && (
-                              <div className="text-[10px] text-ink-soft/70">
-                                {legacyLabel}
-                              </div>
-                            )}
                           </td>
                           <td className="px-3 py-2.5 text-center">
                             <span

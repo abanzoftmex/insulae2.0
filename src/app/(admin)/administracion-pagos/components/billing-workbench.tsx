@@ -1290,7 +1290,8 @@ export function BillingWorkbench({
                 <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
                   {inspectedPackage.operationalIncluded} módulos operativos
                 </span>
-                {inspectedPackage.definition.rank > 1 && (
+                {inspectedPackage.definition.kind === "CUMULATIVE" &&
+                  (inspectedPackage.definition.rank ?? 1) > 1 && (
                   <span className="rounded-full border border-[#ded6c8] bg-[#f8f5ef] px-3 py-1 text-[11px] font-semibold text-[#304854]">
                     {inspectedPackage.exclusiveTotal} exclusivos · {inspectedPackage.inheritedTotal} heredados
                   </span>
@@ -1335,7 +1336,9 @@ export function BillingWorkbench({
                               </span>
                             ) : (
                               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0">
-                                {entry.origin === "exclusive" && inspectedPackage.definition.rank > 1
+                                {entry.origin === "exclusive" &&
+                                inspectedPackage.definition.kind === "CUMULATIVE" &&
+                                (inspectedPackage.definition.rank ?? 1) > 1
                                   ? entry.originLabel
                                   : "Incluido"}
                               </span>
